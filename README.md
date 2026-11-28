@@ -61,6 +61,15 @@ Assistant's logbook has a line. If the same routine keeps doing it to the same t
 **Adapted**, with the reason added to its description and a line in `log.md`. `changes` lists it and `undo`
 puts it back. Never a lock, alarm, garage door or gate.
 
+### Updating from anywhere
+
+A merge to `main` that raises the version publishes a release by itself (CI's `release` job, once every
+check passes), and HACS offers it. Any agent an administrator connected (at home, or through Console's
+relay) can then install it: `update` op=status shows each HACS integration's installed version and latest
+release; op=install target=Sunrise, with the person's yes, installs it through HACS, reads the version back
+and restarts Home Assistant. Its answer names `previous`: installing that version is the way back. The first
+install of a Sunrise that has `update` is done once by hand (HACS → Sunrise → Update, then restart).
+
 ### Memory
 
 Plain Markdown in `<config>/sunrise/memory/` that the agent writes and you can open, edit or delete:
@@ -75,7 +84,7 @@ Plain Markdown in `<config>/sunrise/memory/` that the agent writes and you can o
 
 Served as the **Sunrise** API: `house_map`, `act` (does it, then reads it back: CHECKED / NOT
 CONFIRMED / UNREACHABLE), `audit`, `diagnose_device`, `fix_device`, `registry_edit`, `discovered` (devices Home Assistant
-found: lists them, and adds one that needs only a yes), `routine` (automations: check, save, try, delete), `changes`, `undo`, `backup` (a local checkpoint),
+found: lists them, and adds one that needs only a yes), `routine` (automations: check, save, try, delete), `changes`, `undo`, `backup` (a local checkpoint), `update` (install a release HACS manages, then restart),
 `network_check`, `usage`, `list_skills`, `get_skill`, `skill_update`, `memory_list`, `memory_read`,
 `memory_write`, `memory_delete`, `behavior_log`, `behavior_revert`, `log_run`. Each declares honest
 read-only / destructive annotations. The API's prompt (the MCP prompt "Sunrise") carries the fixed

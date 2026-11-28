@@ -132,6 +132,12 @@ async def _backup(hass, rt, a, ctx):
     return await H.backup(hass, a.get("op", "list"))
 
 
+async def _updates(hass, rt, a, ctx):
+    from . import updates  # noqa: PLC0415
+
+    return await updates.updates(hass, a)
+
+
 async def _network(hass, rt, a, ctx):
     return await D.network_check(hass, rt.store, rt.net)
 
@@ -339,6 +345,14 @@ SPECS: list[Spec] = [
          "this machine only, never sent anywhere. op=create: makes one, waits up to a minute and confirms it's listed. "
          "op=list: the latest ones. Make one before any change that isn't undoable in one step.",
          {_o("op", "create or list"): str}, WRITE, _backup, writes=True, setup=lambda a: (a.get("op") or "list") != "list"),
+    Spec("update", "Update an integration", "Integrations HACS manages (Sunrise, Console, others): op=status lists each one's "
+         "installed version and latest release. op=install target=<name> (version=<x.y.z> to pick one, else the latest) installs it "
+         "through HACS, reads the installed version back, then restarts Home Assistant so it loads (restart=false to skip). "
+         "Needs the person's yes to exactly that (confirmed=true). It answers with `previous`: installing that version is the undo.",
+         {_o("op", "status or install"): str, _o("target", "the integration's name, e.g. Sunrise"): str,
+          _o("version", "a release, e.g. 0.6.0 (default: the latest)"): str, _o("restart", "default true"): bool,
+          _o("confirmed", "the person said yes to installing exactly this"): bool},
+         CHANGES, _updates, writes=True, setup=lambda a: (a.get("op") or "status") != "status"),
     Spec("network_check", "Check the home network", "The network from the house's side: the router as Home Assistant knows it "
          "(maker, model, its internet-link and speed sensors), whether it answers, how many devices on the home network are "
          "unreachable, Wi-Fi signal where devices report it, error counts per integration. Changes nothing.",
