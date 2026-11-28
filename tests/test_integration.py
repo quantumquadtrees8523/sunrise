@@ -15,7 +15,7 @@ from custom_components.sunrise.const import DOMAIN, LLM_API_ID, LLM_API_NAME
 from .conftest import call, setup_integration
 
 EXPECTED_TOOLS = {"house_map", "act", "audit", "diagnose_device", "fix_device", "registry_edit", "undo", "changes", "routine", "discovered",
-                  "backup", "network_check", "usage", "list_skills", "get_skill", "skill_update", "log_run", "memory_list",
+                  "backup", "update", "network_check", "usage", "list_skills", "get_skill", "skill_update", "log_run", "memory_list",
                   "memory_read", "memory_write", "memory_delete", "behavior_log", "behavior_revert"}
 
 

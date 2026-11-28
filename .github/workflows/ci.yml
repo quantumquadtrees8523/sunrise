@@ -25,3 +25,21 @@ jobs:
         with:
           category: integration
           ignore: brands
+  release:
+    # main with a version that has no release yet: publish it, so HACS offers it (and `update` can install it).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [tests, hassfest, hacs]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release the manifest's version if it's new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(python3 -c "import json;print(json.load(open('custom_components/sunrise/manifest.json'))['version'])")
+          c=$(python3 -c "import re;print(re.search(r'VERSION = \"(.+?)\"', open('custom_components/sunrise/const.py').read()).group(1))")
+          [ "$v" = "$c" ] || { echo "manifest.json says $v but const.py says $c"; exit 1; }
+          if gh release view "v$v" >/dev/null 2>&1; then echo "v$v is already released"; exit 0; fi
+          gh release create "v$v" --target "$GITHUB_SHA" --title "Sunrise $v" --generate-notes
