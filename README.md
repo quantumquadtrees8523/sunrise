@@ -290,3 +290,5 @@ pytest                                # from this folder
 
 Run reports stay on your machine (`<config>/sunrise/runs.jsonl`; `log_run op=export`
 writes a copy with names and addresses removed for you to share by hand).
+
+License: MIT, see [LICENSE](LICENSE).
