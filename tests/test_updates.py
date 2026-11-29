@@ -87,3 +87,14 @@ async def test_a_version_that_doesnt_show_up_is_not_called_installed(hass: HomeA
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
     await hass.async_block_till_done()
     assert not restarts
+
+
+async def test_the_marketplace_s_updates_are_found_too(hass: HomeAssistant) -> None:
+    """Home Assistant 2026.11 made HACS its own Marketplace: its update entities are the Marketplace's, with no
+    title. Found on the first house, 2026-11-29: `update` said HACS manages nothing with two updates waiting."""
+    from custom_components.sunrise import updates  # noqa: PLC0415
+
+    er.async_get(hass).async_get_or_create("update", "marketplace", "sunrise", suggested_object_id="sunrise_update")
+    hass.states.async_set(SUNRISE, "on", {"friendly_name": "Sunrise", "title": None, "installed_version": "v0.6.0", "latest_version": "v0.7.0"})
+    assert updates._hacs_updates(hass) == [SUNRISE]  # noqa: SLF001
+    assert updates._find(hass, "sunrise") == SUNRISE  # noqa: SLF001
