@@ -70,6 +70,29 @@ def test_plugin_readme_and_tool_text_are_general() -> None:
         assert not _brand_only_as_a_helper(text), (name, _brand_only_as_a_helper(text))
 
 
+# An address on someone's own network or tailnet (the router's usual 192.168.1.1 is fine in an example).
+# People's names, makers and device names aren't listed here: this file is public too.
+FIRST_HOUSE = re.compile(
+    r"\b192\.168\.(?!1\.1\b)\d{1,3}\.\d{1,3}\b(?!/)|\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b",
+)
+
+
+def test_nothing_that_ships_names_the_first_house() -> None:
+    """Skills, their shipped copies, the plugins, the README and the integration's own code and tool text
+    hold no address on one household's own network: another house installs exactly these files."""
+    from custom_components.sunrise.api import RULES, SPECS  # noqa: PLC0415
+
+    code = ROOT / "custom_components" / "sunrise"
+    files = [ROOT / "README.md", *ROOT.glob("skills/**/*.md"), *code.rglob("*.md"), *code.rglob("*.py"), *code.rglob("*.json"),
+             *(p for p in ROOT.glob("claude-plugins/**/*") if p.is_file()), *ROOT.glob(".claude-plugin/*.json")]
+    assert len(files) > 60
+    texts = {str(p.relative_to(ROOT)): p.read_text(encoding="utf-8") for p in files}
+    texts |= {f"tool {s.name}": f"{s.title}. {s.description}" for s in SPECS} | {"RULES": RULES}
+    for name, text in texts.items():
+        found = FIRST_HOUSE.search(text)
+        assert not found, (name, found.group(0))
+
+
 def test_the_router_rule_reads_the_same_everywhere() -> None:
     rubric = (ROOT / "skills" / "_shared" / "RUBRIC.md").read_text(encoding="utf-8")
     basics = (ROOT / "skills" / "_shared" / "HOUSE-BASICS.md").read_text(encoding="utf-8")
