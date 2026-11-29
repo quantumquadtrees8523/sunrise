@@ -100,17 +100,32 @@ steps for that model, so the advice fits the devices in your house.
 
 Sunrise sits behind Home Assistant's own permissions and never changes them:
 
-- **Switching things:** `act` works only on what you've exposed to voice assistants (Settings →
-  Voice assistants → Expose), the same list Assist follows, whoever is asking. Anything else comes
-  back NOT EXPOSED, untried.
-- **Changing the setup** (routines, names, rooms, device fixes, adding devices, undo, checkpoints)
-  needs someone signed in as an administrator. A voice speaker can't do it, and Assist can't either.
-  A signed-in non-administrator can look but not change anything.
-- **Looking:** by default the read tools can also see things that aren't exposed, read only, so
-  diagnosis can say why something stopped working. To turn that off, go to Settings → Devices &
+- **Switching things:** `act` works only on what you've exposed to voice assistants (Settings → Voice
+  assistants → Expose), the same list Assist follows, whoever is asking. Anything else comes back NOT
+  EXPOSED, untried. Locks, alarms and garage doors also need the person's yes in the conversation.
+- **Changing the setup** (routines, names, rooms, device fixes, adding devices, undo, checkpoints,
+  updates, skills) needs someone signed in as an administrator. A voice speaker can't do it, and
+  Assist can't either.
+- **Looking:** by default an administrator's read tools can also see things that aren't exposed, read
+  only, so diagnosis can say why something stopped working. To turn that off, go to Settings → Devices &
   services → Sunrise → Configure, and untick "Let Sunrise look at things that aren't exposed".
 - **The room:** when a voice speaker asks, Sunrise knows the speaker's room, so "the lights" means
   that room's lights.
+
+Who is asking decides the rest. A member gets what Home Assistant's own Assist would do for them, on
+what's exposed:
+
+| Who | Can | Can't |
+|---|---|---|
+| **Administrator** (signed in) | everything above | |
+| **Member** (signed in, not an administrator, e.g. Kelsey in Console's chat) | switch what's exposed and read it back; see what's exposed (even with the option above on); read the skills and memory; keep notes that are theirs or the household's (`house.md`, `log.md`, `reply-style-<their first name>.md`) | anything not exposed; another person's notes (`owner.md` and `reply-style.md` are the owner's, `…-<first name>.md` and `people/<first name>/` are that person's); the setup (routines, names, rooms, devices, skills, checkpoints, undo, updates); diagnosis, the audit and the network check; an action Home Assistant keeps for administrators (restart, reload) |
+| **Read-only account**, or one Home Assistant doesn't know | see what's exposed, read the skills | switch anything (Home Assistant lets it control nothing), remember anything |
+| **Nobody signed in** (a voice speaker, Home Assistant's own unattended runs) | switch what's exposed, read, keep notes, suggest a routine | change the setup |
+
+In tool terms, a member may call `act`, `house_map`, `usage`, `list_skills`, `get_skill`, `memory_list`,
+`memory_read`, `memory_write`, `memory_delete`, `behavior_log` and `log_run` op=record. Every other tool
+needs an administrator. A member's `act` also goes through Home Assistant's own permission check on
+their account, as Assist's calls do.
 
 Ticking Sunrise for a voice assistant never lets it do anything Assist couldn't already do.
 

@@ -67,6 +67,8 @@ Exit: the facts for this question, each from a tool result.
   the `sunrise` folder beside Home Assistant's configuration.
 - **It sits behind Assist's permissions.** It switches only what the owner exposed to voice
   assistants (Settings, Voice assistants, Expose). Changing the house's setup needs an administrator.
+  A member (signed in, not an administrator) switches and sees what's exposed and keeps their own
+  notes, the same as Assist would let them; a read-only account only looks.
 - **Guarded things.** Locks, alarms and garage doors move only on the person's yes in the same
   conversation. Router settings, Wi-Fi and passwords are never changed on its own.
 
