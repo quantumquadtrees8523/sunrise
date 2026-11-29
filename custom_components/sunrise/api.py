@@ -342,7 +342,10 @@ SPECS: list[Spec] = [
     Spec("undo", "Undo a change", "Put back one change made by registry_edit, fix_device, routine or discovered, by its change_id.",
          {_r("change_id", "from the change's result"): str}, CHANGES_IDEMPOTENT, _undo, writes=True, setup=True),
     Spec("backup", "Checkpoint Home Assistant", "A checkpoint to go back to if something breaks: a Home Assistant backup kept on "
-         "this machine only, never sent anywhere. op=create: makes one, waits up to a minute and confirms it's listed. "
+         "this machine only, never sent anywhere. It holds Home Assistant's configuration (accounts and sign-ins included) and "
+         "history, and is encrypted with Home Assistant's backup key when it has one: `encrypted` says whether it is; say so "
+         "plainly when it isn't. "
+         "op=create: makes one, waits up to a minute and confirms it's listed. "
          "op=list: the latest ones. Make one before any change that isn't undoable in one step.",
          {_o("op", "create or list"): str}, WRITE, _backup, writes=True, setup=lambda a: (a.get("op") or "list") != "list"),
     Spec("update", "Update an integration", "Integrations HACS manages (Sunrise, Console, others): op=status lists each one's "

@@ -41,7 +41,9 @@ Only when the smaller steps can't fix it and the owner agrees.
 1. `backup` op=list: the checkpoints kept on this machine, with their dates.
 2. Say plainly what restoring loses: everything changed since, including what works.
 3. The owner restores it in Home Assistant (Settings, System, Backups, pick it, Restore), at most
-   3 steps at a time. Home Assistant restarts. Then `house_map` and `audit` to confirm.
+   3 steps at a time. If op=list shows it `encrypted`, Home Assistant asks for the backup
+   encryption key (Console calls it the recovery code). Home Assistant restarts. Then `house_map`
+   and `audit` to confirm.
 
 ## Hands off to / called from
 

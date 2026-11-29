@@ -167,16 +167,22 @@ listed, and confirm it on disk too: `ls -lt <config>/backups | head -3`.
 
 If you can't guarantee the backup stays local (you can't read the agent
 config, or the default agents include a cloud agent and you have no token to
-pass `agent_ids`), take a plain local snapshot through the container instead:
+pass `agent_ids`), take a plain local snapshot through the container instead,
+into a private folder on the box **outside** Home Assistant's configuration
+(inside it, every later Home Assistant backup would copy it: HA leaves out only
+its own `backups/*.tar`):
 
 ```
-docker exec <ha> tar -czf /config/backups/before-sunrise-$(date +%F-%H%M).tar.gz \
-  -C /config --exclude=./backups --exclude='./home-assistant.log*' --exclude=./.cache .
+mkdir -p -m 700 ~/sunrise-checkpoints
+docker exec <ha> tar -czf - -C /config --exclude=./backups --exclude='./home-assistant.log*' \
+  --exclude=./.cache . > ~/sunrise-checkpoints/before-sunrise-$(date +%F-%H%M).tar.gz
 ```
 
-Then list its contents to confirm `.storage`, `custom_components`,
+Then list its contents (`tar -tzf`) to confirm `.storage`, `custom_components`,
 `configuration.yaml` and the database are in it. Tell the owner this tarball
-**won't appear** in HA's Backups page.
+**won't appear** in HA's Backups page, **isn't encrypted** (it holds the
+accounts and every integration's sign-ins), and where it is; offer to delete
+it once the install is checked.
 
 ---
 
