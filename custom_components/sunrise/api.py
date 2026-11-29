@@ -40,6 +40,7 @@ class Runtime:
     tally: Any = None  # house.UsageTally, set up in __init__
     heard: Any = None  # listening.Heard, set up in __init__
     hand: Any = None  # hand.Hand, set up in __init__
+    watch: Any = None  # watch.Watch, set up in __init__
     memory_changed: Callable[[], None] | None = None  # tells sensor.sunrise_memory to read the files again
 
 

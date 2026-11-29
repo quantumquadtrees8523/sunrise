@@ -26,6 +26,7 @@ from .hand import Hand
 from .house import USAGE_DOMAINS, UsageTally
 from .listening import Heard, hears
 from .store import BehaviorError, Store
+from .watch import Watch
 
 PLATFORMS = ["sensor"]
 
@@ -53,6 +54,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
     await hass.async_add_executor_job(heard.load)
     rt.hand = hand = Hand(hass, store)
     await hass.async_add_executor_job(hand.load)
+    rt.watch = watch = Watch(hass, store)
+    await hass.async_add_executor_job(watch.load)
 
     @callback
     def counted(event: Event) -> None:
@@ -60,6 +63,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
         if new is None or (old is not None and old.state == new.state):
             return
         hand.seen(new.context)
+        watch.change(new, old)  # watch.py: what stopped answering
         if hears(new) and old is not None and old.state not in ("unavailable", "unknown"):
             heard.sensor(new)  # listening.py: what a routine could start from
         if new.domain not in USAGE_DOMAINS:
@@ -78,8 +82,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
         await hass.async_add_executor_job(tally.save)
         await hass.async_add_executor_job(heard.save)
         await hass.async_add_executor_job(hand.save)
+        await hass.async_add_executor_job(watch.save)
+
+    async def look(now) -> None:
+        if watch.down:  # reads the house's notes at most every ten minutes, off the event loop
+            await hass.async_add_executor_job(watch._off_on_purpose, "", now.timestamp())  # noqa: SLF001
+            watch.check(now.timestamp())
 
     entry.async_on_unload(async_track_time_interval(hass, save, timedelta(minutes=10)))
+    entry.async_on_unload(async_track_time_interval(hass, look, timedelta(minutes=1)))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -91,4 +102,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
         await hass.async_add_executor_job(entry.runtime_data.heard.save)
     if entry.runtime_data.hand:
         await hass.async_add_executor_job(entry.runtime_data.hand.save)
+    if entry.runtime_data.watch:
+        await hass.async_add_executor_job(entry.runtime_data.watch.save)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
