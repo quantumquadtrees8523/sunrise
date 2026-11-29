@@ -17,7 +17,7 @@ from typing import Any
 
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import Context, HomeAssistant, State
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -156,9 +156,12 @@ def guarded(hass: HomeAssistant, entity_id: str) -> bool:
 
 async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dict[str, Any] | None, *,
               context: Context | None, confirmed: bool = False, cutoff: float = ACT_CUTOFF_S,
-              allowed: Callable[[str], bool] | None = None) -> dict[str, Any]:
+              allowed: Callable[[str], bool] | None = None, permitted: Callable[[str], bool] | None = None) -> dict[str, Any]:
     """Perform one action on some things, then read each back: CHECKED, NOT CONFIRMED or UNREACHABLE.
-    `allowed` is the exposure check (access.py): a thing it says no to is NOT EXPOSED and isn't tried."""
+    `allowed` is the exposure check (access.py): a thing it says no to is NOT EXPOSED and isn't tried.
+    `permitted` is Home Assistant's own permission for the person asking to control it (access.controls):
+    a thing it says no to is NOT ALLOWED and isn't tried. An action Home Assistant keeps for administrators
+    comes back NOT ALLOWED too."""
     data = dict(data or {})
     domain, _, service = (action or "").partition(".")
     if not domain or not service or not hass.services.has_service(domain, service):
@@ -177,6 +180,10 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
             rows.append({"id": eid, "name": _name(hass, eid), "result": "NOT EXPOSED",
                          "why": "the owner hasn't exposed it to voice assistants, so Sunrise can't switch it either. "
                                 "Only the owner changes that: Settings > Voice assistants > Expose"})
+        elif permitted is not None and not permitted(eid):
+            rows.append({"id": eid, "name": _name(hass, eid), "result": "NOT ALLOWED",
+                         "why": "Home Assistant lets this account look at it but not switch it. An administrator "
+                                "can change the account in Settings > People"})
         elif guarded(hass, eid) and not confirmed:
             rows.append({"id": eid, "name": _name(hass, eid), "result": "REFUSED",
                          "why": "locks, alarms and garage doors move only after the person says yes in this conversation (confirmed=true)"})
@@ -193,6 +200,10 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
             async with asyncio.timeout(cutoff):
                 await hass.services.async_call(domain, service, data, blocking=True, context=context,
                                                target={"entity_id": todo})
+        except Unauthorized:  # Home Assistant keeps this action (or these things) for administrators: nothing ran
+            rows += [{"id": eid, "name": _name(hass, eid), "result": "NOT ALLOWED",
+                      "why": f"Home Assistant lets only an administrator run {action}"} for eid in todo]
+            todo = []
         except TimeoutError:
             error = "the call didn't finish in time"
         except (HomeAssistantError, ValueError) as exc:

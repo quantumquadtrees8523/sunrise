@@ -54,13 +54,21 @@ class Spec:
     params: dict[Any, Any]
     annotations: llm.ToolAnnotations
     handler: Handler
-    writes: bool = False
+    # Who signed in may make this call (access.py): A.GUEST (anyone), A.MEMBER (a non-administrator Home
+    # Assistant lets control things) or A.ADMIN. A test on the arguments for tools whose ops differ (log_run).
+    who: str | Callable[[dict[str, Any]], str] = A.ADMIN
     # Changes the house's setup (not just switching a thing): only a signed-in administrator, never a voice speaker.
     # True for every call, or a test on the arguments for tools that also read (routine op=list, ...).
     setup: bool | Callable[[dict[str, Any]], bool] = False
 
     def changes_setup(self, args: dict[str, Any]) -> bool:
         return self.setup(args) if callable(self.setup) else self.setup
+
+    def needs(self, args: dict[str, Any]) -> str:
+        """The least role (signed in) that may make this call; a setup change always needs an administrator."""
+        if self.changes_setup(args):
+            return A.ADMIN
+        return self.who(args) if callable(self.who) else self.who
 
 
 READ = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
@@ -88,7 +96,7 @@ async def _house_map(hass, rt, a, ctx):
 async def _act(hass, rt, a, ctx):
     return await H.act(hass, a["action"], list(a.get("entity_ids") or []), a.get("data") or {}, context=ctx.context,
                        confirmed=bool(a.get("confirmed")), allowed=partial(A.exposed, hass, ctx.assistant),
-                       **({"cutoff": rt.act_cutoff} if rt.act_cutoff else {}))
+                       permitted=await A.controls(hass, ctx), **({"cutoff": rt.act_cutoff} if rt.act_cutoff else {}))
 
 
 async def _audit(hass, rt, a, ctx):
@@ -152,6 +160,12 @@ async def _usage(hass, rt, a, ctx):
         out["follows"] = listening.patterns(hass, rt.heard, existing)
     if rt.hand is not None:
         out |= rt.hand.report()
+    # A member sees only what's exposed: the same goes for what the house heard and whose hand won.
+    if "follows" in out:
+        out["follows"] = [p for p in out["follows"] if A.seen(p["when"]["id"]) and A.seen(p["then"]["id"])]
+    for key in ("overruled", "adapted"):
+        if key in out:
+            out[key] = [r for r in out[key] if A.seen(r.get("thing", ""))]
     return out
 
 
@@ -208,12 +222,29 @@ async def _memory_read(hass, rt, a, ctx):
     return {"name": a["name"], "text": text}
 
 
+async def _not_theirs(hass: HomeAssistant, ctx: llm.LLMContext, name: str) -> dict[str, Any] | None:
+    """A member keeps their own notes and the household's, never another person's (access.memory_owner)."""
+    if await A.role(hass, ctx) != A.MEMBER:
+        return None  # an administrator may; a speaker acts for the household
+    asker = ctx.context.user_id
+    whose = await A.memory_owner(hass, name, asker)
+    if whose is None or whose[0] == asker:
+        return None
+    me = await hass.auth.async_get_user(asker)
+    return {"ok": False, "error": f"{name} holds {whose[1]}'s notes, so only they or an administrator can change it. "
+                                  f"Your own go in a file named for you, like {A.own_file_hint(me.name if me else None)}."}
+
+
 async def _memory_write(hass, rt, a, ctx):
+    if refused := await _not_theirs(hass, ctx, a["name"]):
+        return refused
     return await _memory(hass, rt, rt.store.memory_write, a["name"], a["text"], author=a.get("author") or "agent",
                          reason=a.get("reason", ""))
 
 
 async def _memory_delete(hass, rt, a, ctx):
+    if refused := await _not_theirs(hass, ctx, a["name"]):
+        return refused
     return await _memory(hass, rt, rt.store.memory_delete, a["name"], author=a.get("author") or "agent", reason=a.get("reason", ""))
 
 
@@ -285,13 +316,13 @@ SPECS: list[Spec] = [
     Spec("house_map", "House map", "Rooms -> devices -> things with their state and real entity ids, compact; things with no room last. "
          "Without a room it also gives `setup`: how Home Assistant is installed, its version and how the house is reached. "
          "Use it to find the real thing before acting.", {_o("room", "only this room"): str,
-                                                          _o("everything", "include hidden, config and diagnostic things"): bool}, READ, _house_map),
+                                                          _o("everything", "include hidden, config and diagnostic things"): bool}, READ, _house_map, who=A.GUEST),
     Spec("act", "Do something and check it", "Perform one Home Assistant action (e.g. light.turn_on) on things, then read each back: "
          "CHECKED (it shows the change), NOT CONFIRMED (it didn't show in ~6 s) or UNREACHABLE (unavailable: not tried, don't retry). "
          "Locks, alarms and garage doors need confirmed=true after the person said yes.",
          {_r("action", "domain.action, e.g. light.turn_off"): str, _o("entity_ids", "the things, from house_map"): [str],
           _o("data", "action data, e.g. {\"brightness_pct\": 40}"): dict, _o("confirmed", "the person said yes to this lock/alarm/garage action"): bool},
-         ANY_ACTION, _act, writes=True),
+         ANY_ACTION, _act, who=A.GUEST),
     Spec("audit", "Audit the house", "What's dead, not in a room, duplicated, badly named or leftover, Home Assistant's noisy "
          "integrations, and what changed since the last audit. Changes nothing in the house (keeps a private snapshot to compare next time).",
          {}, READ, _audit),
@@ -308,18 +339,18 @@ SPECS: list[Spec] = [
          "at a device's new address through its integration's own setup, where Sunrise has a helper for that kind of device (WiZ "
          "today; host optional: found by searching the network); keeps the old address for undo. Never the router, Wi-Fi or passwords.",
          {_r("op", "reload_entry or update_host"): str, _r("target", "device_id from diagnose_device"): str,
-          _o("host", "update_host: the new address"): str}, CHANGES, _fix, writes=True, setup=True),
+          _o("host", "update_host: the new address"): str}, CHANGES, _fix, setup=True),
     Spec("registry_edit", "Rename or move a thing", "One undoable registry change: op=rename (value=new name), op=set_area (value=room), "
          "op=create_area (value=room name), op=remove_entity (only a leftover whose setup was deleted). Returns change_id for undo.",
          {_r("op", "rename, set_area, create_area or remove_entity"): str, _o("target", "entity id or device id"): str,
-          _o("value", "the new name or the room"): str}, CHANGES, _registry_edit, writes=True, setup=True),
+          _o("value", "the new name or the room"): str}, CHANGES, _registry_edit, setup=True),
     Spec("discovered", "Devices Home Assistant found", "Devices Home Assistant discovered on the network that nobody added yet. "
          "op=list: each one's integration, the name, model or address Home Assistant shows, how it was found, and what it needs "
          "now: confirm (just a yes), fields, sign_in or choice. op=accept: add one whose step is a plain confirm, with "
          "confirmed=true after the owner's yes for that device; returns change_id for undo. Anything needing a sign-in, code "
          "or password the owner finishes in Home Assistant. Locks, alarms, doors, heating and valves need that yes too.",
          {_o("op", "list or accept"): str, _o("flow_id", "accept: the one to add, from op=list"): str,
-          _o("confirmed", "the owner said yes to adding exactly this device"): bool}, CHANGES, _discovered, writes=True,
+          _o("confirmed", "the owner said yes to adding exactly this device"): bool}, CHANGES, _discovered,
          setup=lambda a: (a.get("op") or "list") != "list"),
     Spec("changes", "What Sunrise changed", "The latest changes made to the house through these tools, newest first: what, which "
          "thing, when, and whether it was undone. Each has a change_id for undo. Changes nothing.",
@@ -337,14 +368,14 @@ SPECS: list[Spec] = [
          {_o("op", "list, get, check, save, try, delete, suggest, keep or dismiss"): str, _o("id", "the routine's id (omit to make a new one)"): str,
           _o("config", "the automation: alias, description, triggers, conditions, actions, mode"): dict,
           _o("confirmed", "the person said yes to exactly this, in this conversation"): bool,
-          _o("on", "op=suggest only: true saves the suggestion switched on (live suggestions)"): bool}, CHANGES, _routine, writes=True,
+          _o("on", "op=suggest only: true saves the suggestion switched on (live suggestions)"): bool}, CHANGES, _routine,
          setup=lambda a: (a.get("op") or "list") not in ("list", "get", "check", "suggest", "dismiss")),
     Spec("undo", "Undo a change", "Put back one change made by registry_edit, fix_device, routine or discovered, by its change_id.",
-         {_r("change_id", "from the change's result"): str}, CHANGES_IDEMPOTENT, _undo, writes=True, setup=True),
+         {_r("change_id", "from the change's result"): str}, CHANGES_IDEMPOTENT, _undo, setup=True),
     Spec("backup", "Checkpoint Home Assistant", "A checkpoint to go back to if something breaks: a Home Assistant backup kept on "
          "this machine only, never sent anywhere. op=create: makes one, waits up to a minute and confirms it's listed. "
          "op=list: the latest ones. Make one before any change that isn't undoable in one step.",
-         {_o("op", "create or list"): str}, WRITE, _backup, writes=True, setup=lambda a: (a.get("op") or "list") != "list"),
+         {_o("op", "create or list"): str}, WRITE, _backup, setup=lambda a: (a.get("op") or "list") != "list"),
     Spec("update", "Update an integration", "Integrations HACS manages (Sunrise, Console, others): op=status lists each one's "
          "installed version and latest release. op=install target=<name> (version=<x.y.z> to pick one, else the latest) installs it "
          "through HACS, reads the installed version back, then restarts Home Assistant so it loads (restart=false to skip). "
@@ -352,7 +383,7 @@ SPECS: list[Spec] = [
          {_o("op", "status or install"): str, _o("target", "the integration's name, e.g. Sunrise"): str,
           _o("version", "a release, e.g. 0.6.0 (default: the latest)"): str, _o("restart", "default true"): bool,
           _o("confirmed", "the person said yes to installing exactly this"): bool},
-         CHANGES, _updates, writes=True, setup=lambda a: (a.get("op") or "status") != "status"),
+         CHANGES, _updates, setup=lambda a: (a.get("op") or "status") != "status"),
     Spec("network_check", "Check the home network", "The network from the house's side: the router as Home Assistant knows it "
          "(maker, model, its internet-link and speed sensors), whether it answers, how many devices on the home network are "
          "unreachable, Wi-Fi signal where devices report it, error counts per integration. Changes nothing.",
@@ -365,39 +396,41 @@ SPECS: list[Spec] = [
          "person's hand won: a routine switched something away from what a person had set it to in the last two hours, so Sunrise "
          "stopped that run and put it back. `adapted` is each routine Sunrise changed after a person kept overruling it on the same "
          "thing at about the same time on 3 days in 14 (only that step, only at those hours; in `changes` and undoable).",
-         {_o("days", "1-30, default 14"): int}, READ, _usage),
+         {_o("days", "1-30, default 14"): int}, READ, _usage, who=A.MEMBER),
     Spec("list_skills", "List skills", "Every skill in this house (built-in copies and the person's own) with its description, "
-         "version and whether the person edited it.", {}, READ, _list_skills),
+         "version and whether the person edited it.", {}, READ, _list_skills, who=A.GUEST),
     Spec("get_skill", "Read a skill", "A skill's full SKILL.md; include_references=true adds the rubric and house basics.",
-         {_r("name", "the skill's name"): str, _o("include_references", "also return RUBRIC.md and HOUSE-BASICS.md"): bool}, READ, _get_skill),
+         {_r("name", "the skill's name"): str, _o("include_references", "also return RUBRIC.md and HOUSE-BASICS.md"): bool}, READ, _get_skill, who=A.GUEST),
     Spec("skill_update", "Change or add a skill", "Write a skill's SKILL.md (new or changed), as one commit in the behavior history. "
          "The text must keep its frontmatter and the rubric reference, and an edit that weakens a safety rule is refused.",
          {_r("name", "lowercase-with-hyphens"): str, _r("text", "the whole SKILL.md"): str, _r("reason", "why, in one line"): str,
-          _o("author", "user (the person asked) or agent"): str}, CHANGES, _skill_update, writes=True),
+          _o("author", "user (the person asked) or agent"): str}, CHANGES, _skill_update),
     Spec("memory_list", "List memory", "Every memory file (Markdown under the house's sunrise/memory folder, which the owner can "
-         "open): name, first line, size, when it changed. Read the relevant ones before you start.", {}, READ, _memory_list),
+         "open): name, first line, size, when it changed. Read the relevant ones before you start.", {}, READ, _memory_list,
+         who=A.MEMBER),
     Spec("memory_read", "Read a memory file", "One memory file's full text. Read the ones that bear on the request before acting.", {_r("name", "e.g. house.md or playbooks/router.md"): str},
-         READ, _memory_read),
+         READ, _memory_read, who=A.MEMBER),
     Spec("memory_write", "Write a memory file", "Create or replace one memory file (the whole text). Use it for what you learned "
          "that will matter next time: the owner's preferences (owner.md), the house's facts (house.md), how a device or system works "
          "(playbooks/<thing>.md), ideas pitched and what they said (suggestions.md), dated runs (log.md). Date each fact. "
-         "Each write is one commit in the behavior history. Secrets are refused.",
+         "Each write is one commit in the behavior history. Secrets are refused. A member (not an administrator) keeps "
+         "their own notes and the household's, never another person's (owner.md and reply-style.md are the owner's).",
          {_r("name", "lowercase .md, at most two folders deep"): str, _r("text", "the whole file, Markdown"): str,
-          _r("reason", "why, in one line"): str, _o("author", "user (the person asked) or agent"): str}, CHANGES, _memory_write, writes=True),
+          _r("reason", "why, in one line"): str, _o("author", "user (the person asked) or agent"): str}, CHANGES, _memory_write, who=A.MEMBER),
     Spec("memory_delete", "Delete a memory file", "Remove one memory file, as one commit; behavior_revert on that commit brings it back.",
          {_r("name", "the file"): str, _r("reason", "why, in one line"): str, _o("author", "user or agent"): str},
-         CHANGES_IDEMPOTENT, _memory_delete, writes=True),
+         CHANGES_IDEMPOTENT, _memory_delete, who=A.MEMBER),
     Spec("behavior_log", "What changed in the agent's behavior", "The history of the skills and memory files (a git repository in the "
          "house's sunrise folder that the owner can read): each commit's id, who (user, agent or product), when, why and the files it touched, "
          "newest first. file narrows it to one memory file or skill; commit shows one; diff=true adds what changed. Changes nothing.",
          {_o("file", "house.md, playbooks/router.md or a skill's name"): str, _o("limit", "how many, default 20"): int,
-          _o("commit", "one commit id, with its diff"): str, _o("diff", "include each commit's diff"): bool}, READ, _behavior_log),
+          _o("commit", "one commit id, with its diff"): str, _o("diff", "include each commit's diff"): bool}, READ, _behavior_log, who=A.MEMBER),
     Spec("behavior_revert", "Put the agent's behavior back", "Undo a change to a skill or memory file with a new commit (history is never "
          "rewritten). Without file: reverse exactly what that commit changed (a delete comes back, an edit is unmade). With file: put that "
          "one memory file or skill back the way it was at that commit.",
          {_r("commit", "the commit id, from behavior_log"): str, _o("file", "only this memory file or skill"): str,
           _o("reason", "why, in one line"): str, _o("author", "user (the person asked) or agent"): str},
-         CHANGES_IDEMPOTENT, _behavior_revert, writes=True),
+         CHANGES_IDEMPOTENT, _behavior_revert),
     Spec("log_run", "Log a skill run", "op=record: what you tried, the outcome and the rubric checks R1-R6 (pass/fail); a run under 6 "
          "is what the next edit to that skill learns from. op=list (skill, below=6) reads runs; op=calls (since=unix time) lists this "
          "integration's tool calls; op=export writes a local copy with names and addresses stripped for the person to share by hand.",
@@ -405,7 +438,8 @@ SPECS: list[Spec] = [
           _o("tried", "what you did"): str, _o("outcome", "what happened, read back"): str,
           _o("checks", "{\"R1\": true, ...}"): dict, _o("broke_rule", "a fixed safety rule was broken"): bool,
           _o("notes", "evidence for each failed check"): str, _o("below", "list: runs scoring under this"): int,
-          _o("since", "calls: unix time"): float, _o("limit", "list: how many"): int}, WRITE, _log_run, writes=True),
+          _o("since", "calls: unix time"): float, _o("limit", "list: how many"): int}, WRITE, _log_run,
+         who=lambda a: A.MEMBER if (a.get("op") or "record") == "record" else A.ADMIN),
 ]
 
 
@@ -429,13 +463,11 @@ class SkillTool(llm.Tool):
     async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
         args = dict(tool_input.tool_args or {})
         started = time.time()
-        if self.spec.writes and not await _may_write(hass, llm_context):
-            result, error = {"error": "Only a Home Assistant administrator's agent can change things."}, True
-        elif self.spec.changes_setup(args) and A.speaker(llm_context):
-            result, error = {"error": "Changing the house's setup needs someone signed in to Home Assistant as an administrator. "
-                                      "A voice speaker can only do what Assist could: switch the things that are exposed."}, True
+        who = await A.role(hass, llm_context)
+        if refused := _refusal(self.spec, args, who):
+            result, error = {"error": refused}, True
         else:
-            private = not self.rt.options.get(CONF_READ_UNEXPOSED, READ_UNEXPOSED_DEFAULT)
+            private = who in (A.MEMBER, A.GUEST) or not self.rt.options.get(CONF_READ_UNEXPOSED, READ_UNEXPOSED_DEFAULT)
             try:
                 with A.view(partial(A.exposed, hass, llm_context.assistant) if private else None):
                     result, error = await self.spec.handler(hass, self.rt, args, llm_context), False
@@ -447,14 +479,20 @@ class SkillTool(llm.Tool):
         return llm.ToolResult(data=json.loads(json.dumps(result, default=str)), error=error)
 
 
-async def _may_write(hass: HomeAssistant, ctx: llm.LLMContext) -> bool:
-    """A signed-in non-admin can read the house through this API but not change it. Home
-    Assistant's own pipelines (no user, e.g. a voice satellite) act for the household."""
-    user_id = ctx.context.user_id if ctx.context else None
-    if not user_id:
-        return True
-    user = await hass.auth.async_get_user(user_id)
-    return bool(user and user.is_admin)
+def _refusal(spec: Spec, args: dict[str, Any], who: str) -> str | None:
+    """Why this person can't make this call, or None when they can (access.py has the rule)."""
+    if who == A.SPEAKER:
+        if spec.changes_setup(args):
+            return ("Changing the house's setup needs someone signed in to Home Assistant as an administrator. "
+                    "A voice speaker can only do what Assist could: switch the things that are exposed.")
+        return None
+    if A.may(who, spec.needs(args)):
+        return None
+    if who == A.GUEST:
+        return ("This Home Assistant account can only look, so I can't do that for it. An administrator can change "
+                "the account in Settings > People.")
+    return (f"{spec.title}: that needs someone signed in to Home Assistant as an administrator. A member can switch "
+            "the things that are exposed to voice assistants, look at them, and keep their own notes.")
 
 
 RULES = """You look after this Home Assistant home with the Sunrise tools.
@@ -482,6 +520,17 @@ About yourself: before you tell anyone that something can't be done, and when as
 follow the self-knowledge skill. Never guess your own limits."""
 
 
+# What the agent is told about who's asking, when it isn't an administrator or a speaker (access.py).
+WHO = {
+    A.MEMBER: "\n\nThe person asking is a member of the household, not an administrator. For them you switch what's "
+              "exposed (act), look at it, and keep notes in memory: theirs or the household's, never another person's. "
+              "Setup changes (routines, names, rooms, devices, skills, checkpoints, undo, updates, diagnosis) need an "
+              "administrator: say so in one sentence and never try another way. Don't offer welcome.",
+    A.GUEST: "\n\nThis Home Assistant account can only look: answer from what's exposed. You can't switch, change or "
+             "remember anything for it.",
+}
+
+
 class SunriseAPI(llm.API):
     def __init__(self, hass: HomeAssistant, rt: Runtime) -> None:
         super().__init__(hass=hass, id=LLM_API_ID, name=LLM_API_NAME)
@@ -502,5 +551,6 @@ class SunriseAPI(llm.API):
             pass
         here = A.asking_from(self.hass, llm_context)
         where = f"\n\nThe person is speaking from a device in {here}: \"the lights\" and the like mean that room's unless they say otherwise." if here else ""
+        where += WHO.get(await A.role(self.hass, llm_context), "")
         return llm.APIInstance(api=self, api_prompt=f"{RULES}{where}\n\nSkills (get_skill name=...):\n{index}\n\nMemory (memory_read name=...):\n{memory}",
                                llm_context=llm_context, tools=tools, custom_serializer=llm.selector_serializer)

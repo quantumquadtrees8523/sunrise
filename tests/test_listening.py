@@ -134,6 +134,14 @@ async def test_the_integration_hears_live_and_usage_carries_follows(hass: HomeAs
     _evenings(heard)
     res = await call(hass, "usage", {"days": 3})
     assert res.data["follows"][0]["routine"]["triggers"][0]["entity_id"] == DOOR
+    # A member (signed in, not an administrator) hears it too, until the light isn't exposed.
+    from homeassistant.components.homeassistant.exposed_entities import async_expose_entity  # noqa: PLC0415
+
+    kelsey = await hass.auth.async_create_user("Kelsey", group_ids=["system-users"])
+    assert (await call(hass, "usage", {"days": 3}, kelsey.id)).data["follows"][0]["then"]["id"] == HALL
+    async_expose_entity(hass, "conversation", HALL, False)
+    assert (await call(hass, "usage", {"days": 3}, kelsey.id)).data["follows"] == []
+    assert (await call(hass, "usage", {"days": 3})).data["follows"]  # an administrator's tools still look at it
     # The household turned that one down (a dismissed suggestion): it's never offered again.
     entry.runtime_data.store.put("turned_down", [{"when": [DOOR], "then": [HALL]}])
     assert (await call(hass, "usage", {"days": 3})).data["follows"] == []
