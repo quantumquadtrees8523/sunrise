@@ -86,3 +86,14 @@ def test_every_spec_has_a_handler_and_description() -> None:
     assert len({s.name for s in SPECS}) == len(SPECS)
     for s in SPECS:
         assert len(s.description) > 40, s.name
+
+
+def test_the_manifest_and_const_say_the_same_version() -> None:
+    """CI's release job publishes the manifest's version and stops if const.py disagrees; this catches it in the PR."""
+    import json  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    from custom_components.sunrise.const import VERSION  # noqa: PLC0415
+
+    manifest = json.loads((Path(__file__).resolve().parent.parent / "custom_components" / "sunrise" / "manifest.json").read_text())
+    assert manifest["version"] == VERSION
