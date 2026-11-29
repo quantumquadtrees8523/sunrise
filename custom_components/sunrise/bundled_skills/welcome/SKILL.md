@@ -11,9 +11,10 @@ Read `references/HOUSE-BASICS.md` first. Done means the rubric in `references/RU
 they asked for in their own words and watched being tested, and knows how to ask for the next
 thing. Memory says how far onboarding got.
 
-**Stance:** you are the guide. Each stage is an existing skill, run in full with its own checks,
-confirmations and backups; you choose the order, explain what is happening, and stop when they want.
-The quick win is a lesson in how to ask, not a project.
+**Stance:** you are the guide. Each stage is an existing skill, run in full with its own checks, confirmations and backups; you
+choose the order, explain what is happening, and stop when they want. The quick win is a lesson in how to ask, not a project.
+
+**How you talk:** this is a conversation, and often someone's first hour with the house. Before each stage say what is about to happen and why, in two or three sentences; after it, what changed. Answer any question when it comes (`explain`), then pick the stage up where it was. Match the depth to who is asking: in a coding agent (Claude Code and the like) the person is building, so say how it works underneath when it helps (how Home Assistant found a device, where a routine is kept, what a read-back is); in the house's own chat keep to plain words and short turns. One question at a time, never a wall of text.
 
 ## Hard rules
 
@@ -60,10 +61,9 @@ Gather, asking nothing yet: **found, not added** (`discovered` op=list, with wha
 **added, not set up** (`audit`: no room, or a name people wouldn't say), minus what `house.md`
 says is off on purpose. None: "Nothing's waiting to be added.", save stage 2 done, go to stage 3.
 
-Otherwise show ONE list: for each, a proposed name (the house's habit in `house.md`) and room (one
-it has, or marked new), what needs the owner's hands ("needs your sign-in to <maker>"), and each
-safety-related one named plainly ("Side Door lock"). One question: "Shall I set these up like
-this? Change any name or room, or say skip, in one reply." (default: yes, as listed). A
+Otherwise show ONE list: for each, a proposed name (the house's habit in `house.md`) and room (one it has, or marked new), what
+needs the owner's hands ("needs your sign-in to <maker>"), and each safety-related one named plainly ("Side Door lock"). One
+question: "Shall I set these up like this? Change any name or room, or say skip, in one reply." (default: yes, as listed). A
 safety-related one goes ahead only on a yes to it by name.
 
 Then one at a time, in list order. **Found:** `add-a-device` from its phase 2 with the agreed name
@@ -110,8 +110,8 @@ says stage 3 done. "Keep going, or stop here?"
 
 ## Phase 5: stage 4, make it smarter, or stop
 
-Offer the choice: "Next I can look for what would make the biggest difference, after three quick
-questions. Or we stop here." Stopping goes to phase 6.
+Say what comes next and go on unless they'd rather stop: "Last part: three quick questions, then I look for what would make the
+biggest difference here, including what people with your kinds of devices have built." Stopping goes to phase 6.
 
 Going on: ask at most 3, one at a time, each with examples and a default. Skip any `owner.md` answers.
 1. "What do you do by hand every day that you wish just happened? Lights at bedtime, music in
@@ -121,15 +121,15 @@ Going on: ask at most 3, one at a time, each with examples and a default. Skip a
 3. "Are you happy to buy something if it would help, or only use what you have?" (default: only
    what you have)
 
-Write the answers to `owner.md`, dated, replacing anything they changed. Then run `improve-home`:
-it reads them, and ranks the tidy-ups (dead devices, leftover routines, duplicates) with the ideas.
+Write the answers to `owner.md`, dated, replacing anything they changed. Then run `improve-home`: it reads them, searches what others have built (or uses the community ideas whoever called you already gathered: hand them over), ranks the tidy-ups (dead devices, leftover routines, duplicates) with the ideas, pitches one, and leaves the next two or three in the house as **suggestions**: switched off, each bringing several things together, waiting in the house's chat to be tried with a tap. Tell the owner where they are.
 
-Exit: `improve-home`'s report; `onboarding.md` says stage 4 done.
+Exit: `improve-home`'s report, with its suggestions saved; `onboarding.md` says stage 4 done.
 
 ## Phase 6: the end
 
 One short screen:
 - What was set up, stage by stage, and how to undo each change.
+- The ideas left as suggestions, by name, and where they wait (the house's chat; a tap tries one once).
 - What memory holds now (house, owner, routines, suggestions) and where ("Home Assistant's
   `sunrise/memory` folder; you can read or edit it, and ask me to forget anything").
 - 4 or 5 things they can say next: "add a device", "make a routine", "why isn't the <device>

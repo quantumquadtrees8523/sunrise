@@ -11,7 +11,11 @@ suggestion that's still off. Each is one change in the log, so `undo` works on a
 
 A suggestion made with on=true is live (owner, 2026-11-28: "once its on its on and should be running"): the
 same checks and the same label, but it runs on its own trigger from the moment it's saved. It stays a
-suggestion while it carries the label: op=keep takes the label off, op=dismiss removes the routine."""
+suggestion while it carries the label: op=keep takes the label off, op=dismiss removes the routine.
+
+A suggestion has to bring things together (owner, 2026-11-29: "automations should bring together multiple
+devices so that the user sees the sheer power of automation"): op=suggest refuses a routine that names
+fewer than two things (`brings_together`). A routine someone asks for (op=save) can be as small as they like."""
 
 from __future__ import annotations
 
@@ -71,6 +75,26 @@ def _things(config: Any) -> list[str]:
 
     walk(config)
     return list(dict.fromkeys(found))
+
+
+def brings_together(hass: HomeAssistant, config: dict[str, Any]) -> int:
+    """How many things a routine connects: every thing it names (a sensor or person it starts from, each
+    thing it switches; a scene, a group or a whole room counts as several), plus the sun when it starts
+    from sunrise or sunset. The clock isn't a thing: one lamp on a timer brings nothing together."""
+    count = 0
+    for eid in _things(config):
+        state = hass.states.get(eid)
+        members = state.attributes.get("entity_id") if state else None
+        count += max(2, len(members or ())) if eid.startswith("scene.") or isinstance(members, (list, tuple)) else 1
+
+    def walk(v: Any) -> int:
+        if isinstance(v, dict):
+            sun = 1 if v.get("trigger") == "sun" or v.get("platform") == "sun" or v.get("condition") == "sun" else 0
+            rooms = sum(2 for k in ("area_id", "floor_id", "label_id") if v.get(k))
+            return sun + rooms + sum(walk(x) for x in v.values())
+        return sum(walk(x) for x in v) if isinstance(v, list) else 0
+
+    return count + walk(config)
 
 
 def check(hass: HomeAssistant, config: dict[str, Any]) -> dict[str, Any]:
@@ -180,6 +204,9 @@ async def _suggest(hass: HomeAssistant, store: Store, config: Any, allowed, live
         why = "it switches things the owner hasn't exposed to voice assistants"
     elif not acted:
         why = "it doesn't switch anything"
+    elif brings_together(hass, config) < 2:
+        why = ("a suggestion has to bring at least two things together (a door, a person or the sun with a light; or "
+               "several lights, a room or a scene at once): one thing on a clock isn't worth suggesting")
     if why:
         return {"ok": False, "valid": True, "saved": False, **found, "not_exposed": hidden, "why": why + "; nothing was saved"}
     if not live:
