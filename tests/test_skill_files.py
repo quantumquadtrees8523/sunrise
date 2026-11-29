@@ -70,18 +70,16 @@ def test_plugin_readme_and_tool_text_are_general() -> None:
         assert not _brand_only_as_a_helper(text), (name, _brand_only_as_a_helper(text))
 
 
-# The house Sunrise was first built in: its people, its box, its router's page, its addresses and its lights.
+# An address on someone's own network or tailnet (the router's usual 192.168.1.1 is fine in an example).
+# People's names, makers and device names aren't listed here: this file is public too.
 FIRST_HOUSE = re.compile(
-    r"\b(surya|duggirala|beelink|mynetworksettings|chris|kelsey|brad)\b"
-    r"|192\.168\.1\.2\d\d|100\.116\.\d+\.\d+"
-    r"|office desk lamp|(office|kitchen) ceiling \d|living room light (left|right)",
-    re.IGNORECASE,
+    r"\b192\.168\.(?!1\.1\b)\d{1,3}\.\d{1,3}\b(?!/)|\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b",
 )
 
 
 def test_nothing_that_ships_names_the_first_house() -> None:
     """Skills, their shipped copies, the plugins, the README and the integration's own code and tool text
-    hold no name, address or device of one household: another house installs exactly these files."""
+    hold no address on one household's own network: another house installs exactly these files."""
     from custom_components.sunrise.api import RULES, SPECS  # noqa: PLC0415
 
     code = ROOT / "custom_components" / "sunrise"
