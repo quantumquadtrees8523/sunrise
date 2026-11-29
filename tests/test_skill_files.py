@@ -70,6 +70,31 @@ def test_plugin_readme_and_tool_text_are_general() -> None:
         assert not _brand_only_as_a_helper(text), (name, _brand_only_as_a_helper(text))
 
 
+# The house Sunrise was first built in: its people, its box, its router's page, its addresses and its lights.
+FIRST_HOUSE = re.compile(
+    r"\b(surya|duggirala|beelink|mynetworksettings|chris|kelsey|brad)\b"
+    r"|192\.168\.1\.2\d\d|100\.116\.\d+\.\d+"
+    r"|office desk lamp|(office|kitchen) ceiling \d|living room light (left|right)",
+    re.IGNORECASE,
+)
+
+
+def test_nothing_that_ships_names_the_first_house() -> None:
+    """Skills, their shipped copies, the plugins, the README and the integration's own code and tool text
+    hold no name, address or device of one household: another house installs exactly these files."""
+    from custom_components.sunrise.api import RULES, SPECS  # noqa: PLC0415
+
+    code = ROOT / "custom_components" / "sunrise"
+    files = [ROOT / "README.md", *ROOT.glob("skills/**/*.md"), *code.rglob("*.md"), *code.rglob("*.py"), *code.rglob("*.json"),
+             *(p for p in ROOT.glob("claude-plugins/**/*") if p.is_file()), *ROOT.glob(".claude-plugin/*.json")]
+    assert len(files) > 60
+    texts = {str(p.relative_to(ROOT)): p.read_text(encoding="utf-8") for p in files}
+    texts |= {f"tool {s.name}": f"{s.title}. {s.description}" for s in SPECS} | {"RULES": RULES}
+    for name, text in texts.items():
+        found = FIRST_HOUSE.search(text)
+        assert not found, (name, found.group(0))
+
+
 def test_the_router_rule_reads_the_same_everywhere() -> None:
     rubric = (ROOT / "skills" / "_shared" / "RUBRIC.md").read_text(encoding="utf-8")
     basics = (ROOT / "skills" / "_shared" / "HOUSE-BASICS.md").read_text(encoding="utf-8")

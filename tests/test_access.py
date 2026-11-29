@@ -119,12 +119,12 @@ async def test_the_speakers_room_is_what_the_lights_means(hass: HomeAssistant, h
 # --- who is asking: an administrator, a member, a guest, or nobody signed in ----------------------
 
 async def _household(hass: HomeAssistant):
-    """Chris owns the house (an administrator); Kelsey is a member: signed in, not an administrator."""
+    """Alex owns the house (an administrator); Robin is a member: signed in, not an administrator."""
     from pytest_homeassistant_custom_component.common import MockUser  # noqa: PLC0415
 
-    chris = MockUser(name="Chris Doe", is_owner=True).add_to_hass(hass)
-    kelsey = await hass.auth.async_create_user("Kelsey Doe", group_ids=["system-users"])
-    return chris, kelsey
+    alex = MockUser(name="Alex Doe", is_owner=True).add_to_hass(hass)
+    robin = await hass.auth.async_create_user("Robin Doe", group_ids=["system-users"])
+    return alex, robin
 
 
 def _switches(hass: HomeAssistant) -> list:
@@ -161,78 +161,78 @@ ADMIN_ONLY = [
 
 
 async def test_a_member_switches_what_is_exposed_reads_it_back_and_changes_no_setup(hass: HomeAssistant, house) -> None:
-    """CON-51: Kelsey, signed in but not an administrator, asks the cloud agent to switch a light."""
-    _chris, kelsey = await _household(hass)
+    """CON-51: Robin, signed in but not an administrator, asks the cloud agent to switch a light."""
+    _alex, robin = await _household(hass)
     done = _switches(hass)
-    res = await call(hass, "act", {"action": "light.turn_on", "entity_ids": ["light.kitchen_island_1"]}, user_id=kelsey.id)
+    res = await call(hass, "act", {"action": "light.turn_on", "entity_ids": ["light.kitchen_island_1"]}, user_id=robin.id)
     row = res.data["results"][0]
     assert not res.error and row["result"] == "CHECKED" and row["now"] == "on", res.data
-    assert done[-1].context.user_id == kelsey.id  # Home Assistant sees her as the one who did it
+    assert done[-1].context.user_id == robin.id  # Home Assistant sees her as the one who did it
     # The same refusals as everyone: a lock still needs her yes in the conversation.
     hass.states.async_set("lock.front_door", "locked", {"friendly_name": "Front door"})
     async_expose_entity(hass, "conversation", "lock.front_door", True)
     unlocks = async_mock_service(hass, "lock", "unlock")
-    res = await call(hass, "act", {"action": "lock.unlock", "entity_ids": ["lock.front_door"]}, user_id=kelsey.id)
+    res = await call(hass, "act", {"action": "lock.unlock", "entity_ids": ["lock.front_door"]}, user_id=robin.id)
     assert res.data["results"][0]["result"] == "REFUSED" and unlocks == []
-    await call(hass, "act", {"action": "lock.unlock", "entity_ids": ["lock.front_door"], "confirmed": True}, user_id=kelsey.id)
+    await call(hass, "act", {"action": "lock.unlock", "entity_ids": ["lock.front_door"], "confirmed": True}, user_id=robin.id)
     assert len(unlocks) == 1
     # An action Home Assistant keeps for administrators stays theirs, even on an exposed thing.
     res = await call(hass, "act", {"action": "homeassistant.reload_config_entry", "entity_ids": ["switch.study_plug"]},
-                     user_id=kelsey.id)
+                     user_id=robin.id)
     assert res.data["results"][0]["result"] == "NOT ALLOWED" and "administrator" in res.data["results"][0]["why"]
     # Every setup change, and every look past what's exposed, needs an administrator.
     for tool, args in ADMIN_ONLY:
-        res = await call(hass, tool, args, user_id=kelsey.id)
+        res = await call(hass, tool, args, user_id=robin.id)
         assert res.error and "administrator" in res.data["error"], (tool, args, res.data)
     assert er.async_get(hass).async_get("switch.study_plug").name is None
     # Reading the skills and memory, and logging the run, are hers too.
     for tool, args in [("list_skills", {}), ("get_skill", {"name": "undo"}), ("memory_list", {}), ("behavior_log", {}),
                        ("log_run", {"skill": "undo", "outcome": "ok", "checks": {}})]:
-        assert not (await call(hass, tool, args, user_id=kelsey.id)).error, tool
+        assert not (await call(hass, tool, args, user_id=robin.id)).error, tool
     # The agent is told who's asking, so it says plainly what needs an administrator.
-    ctx = llm.LLMContext(platform="console", context=__import__("homeassistant.core").core.Context(user_id=kelsey.id),
+    ctx = llm.LLMContext(platform="console", context=__import__("homeassistant.core").core.Context(user_id=robin.id),
                          language="en", assistant="conversation", device_id=None)
     assert "member of the household, not an administrator" in (await llm.async_get_api(hass, LLM_API_ID, ctx)).api_prompt
 
 
 async def test_a_member_never_reaches_a_thing_that_is_not_exposed(hass: HomeAssistant, house) -> None:
-    _chris, kelsey = await _household(hass)
+    _alex, robin = await _household(hass)
     done = _switches(hass)
     async_expose_entity(hass, "conversation", "light.den_lamp", False)
     async_expose_entity(hass, "conversation", "switch.garage_plug", False)
     for action, ids in [("light.turn_on", ["light.den_lamp"]), ("homeassistant.turn_on", ["light.den_lamp"]),
                         ("switch.turn_off", ["switch.garage_plug", "switch.study_plug"])]:
-        res = await call(hass, "act", {"action": action, "entity_ids": ids}, user_id=kelsey.id)
+        res = await call(hass, "act", {"action": action, "entity_ids": ids}, user_id=robin.id)
         rows = {r["id"]: r["result"] for r in res.data["results"]}
         assert rows["light.den_lamp" if "light.den_lamp" in ids else "switch.garage_plug"] == "NOT EXPOSED", rows
     assert [c.data["entity_id"] for c in done] == [["switch.study_plug"]]  # only the exposed one ran
-    res = await call(hass, "act", {"action": "light.turn_on", "entity_ids": ["light.den_lampp"]}, user_id=kelsey.id)
+    res = await call(hass, "act", {"action": "light.turn_on", "entity_ids": ["light.den_lampp"]}, user_id=robin.id)
     assert "light.den_lamp" not in res.data["results"][0]["nearest"]
     # She doesn't see it either, though Sunrise's option lets an administrator's tools look at unexposed things.
-    hers, theirs = _ids(await call(hass, "house_map", {"everything": True}, user_id=kelsey.id)), _ids(await call(hass, "house_map"))
+    hers, theirs = _ids(await call(hass, "house_map", {"everything": True}, user_id=robin.id)), _ids(await call(hass, "house_map"))
     assert "light.den_lamp" not in hers and "switch.garage_plug" not in hers and "switch.study_plug" in hers
     assert {"light.den_lamp", "switch.garage_plug"} <= theirs
     # Exposed again by the owner: hers to switch, with nothing to change in Sunrise.
     async_expose_entity(hass, "conversation", "light.den_lamp", True)
-    res = await call(hass, "act", {"action": "light.turn_on", "entity_ids": ["light.den_lamp"]}, user_id=kelsey.id)
+    res = await call(hass, "act", {"action": "light.turn_on", "entity_ids": ["light.den_lamp"]}, user_id=robin.id)
     assert res.data["results"][0]["result"] == "CHECKED"
 
 
 async def test_a_member_keeps_her_own_notes_and_the_households_never_anothers(hass: HomeAssistant, house) -> None:
-    chris, kelsey = await _household(hass)
-    for name in ("reply-style-kelsey.md", "people/kelsey/music.md", "house.md", "log.md"):
+    alex, robin = await _household(hass)
+    for name in ("reply-style-robin.md", "people/robin/music.md", "house.md", "log.md"):
         res = await call(hass, "memory_write", {"name": name, "text": "# Note\n2026-11-28: a fact.", "reason": "she said"},
-                         user_id=kelsey.id)
+                         user_id=robin.id)
         assert res.data.get("commit"), (name, res.data)
-    for name in ("owner.md", "reply-style.md", "reply-style-chris.md", "people/chris/notes.md"):
-        res = await call(hass, "memory_write", {"name": name, "text": "# Note\nx", "reason": "r"}, user_id=kelsey.id)
-        assert res.data["ok"] is False and "Chris Doe's notes" in res.data["error"], (name, res.data)
-        assert "reply-style-kelsey.md" in res.data["error"]
-    # Chris (an administrator) writes his; Kelsey can't delete it, and can delete her own.
-    assert (await call(hass, "memory_write", {"name": "owner.md", "text": "# Owner\nx", "reason": "r"}, user_id=chris.id)).data["commit"]
-    assert "Chris Doe's notes" in (await call(hass, "memory_delete", {"name": "owner.md", "reason": "r"}, user_id=kelsey.id)).data["error"]
-    assert (await call(hass, "memory_delete", {"name": "reply-style-kelsey.md", "reason": "r"}, user_id=kelsey.id)).data["commit"]
-    assert "Owner" in (await call(hass, "memory_read", {"name": "owner.md"}, user_id=kelsey.id)).data["text"]
+    for name in ("owner.md", "reply-style.md", "reply-style-alex.md", "people/alex/notes.md"):
+        res = await call(hass, "memory_write", {"name": name, "text": "# Note\nx", "reason": "r"}, user_id=robin.id)
+        assert res.data["ok"] is False and "Alex Doe's notes" in res.data["error"], (name, res.data)
+        assert "reply-style-robin.md" in res.data["error"]
+    # Alex (an administrator) writes his; Robin can't delete it, and can delete her own.
+    assert (await call(hass, "memory_write", {"name": "owner.md", "text": "# Owner\nx", "reason": "r"}, user_id=alex.id)).data["commit"]
+    assert "Alex Doe's notes" in (await call(hass, "memory_delete", {"name": "owner.md", "reason": "r"}, user_id=robin.id)).data["error"]
+    assert (await call(hass, "memory_delete", {"name": "reply-style-robin.md", "reason": "r"}, user_id=robin.id)).data["commit"]
+    assert "Owner" in (await call(hass, "memory_read", {"name": "owner.md"}, user_id=robin.id)).data["text"]
 
 
 async def test_a_guest_or_an_unknown_account_looks_at_what_is_exposed_and_changes_nothing(
@@ -260,20 +260,20 @@ async def test_an_administrator_does_everything_and_nobody_signed_in_only_switch
     from .test_tools import _network  # noqa: PLC0415
 
     _network(monkeypatch)  # diagnosis's address checks stay in the test
-    chris, _kelsey = await _household(hass)
+    alex, _robin = await _household(hass)
     _switches(hass)
     async_expose_entity(hass, "conversation", "light.den_lamp", False)
-    res = await call(hass, "act", {"action": "switch.turn_off", "entity_ids": ["switch.study_plug"]}, user_id=chris.id)
+    res = await call(hass, "act", {"action": "switch.turn_off", "entity_ids": ["switch.study_plug"]}, user_id=alex.id)
     assert res.data["results"][0]["result"] == "CHECKED"
     assert (await call(hass, "act", {"action": "light.turn_on", "entity_ids": ["light.den_lamp"]},
-                       user_id=chris.id)).data["results"][0]["result"] == "NOT EXPOSED"  # exposure binds everyone
-    renamed = await call(hass, "registry_edit", {"op": "rename", "target": "switch.study_plug", "value": "Desk plug"}, user_id=chris.id)
+                       user_id=alex.id)).data["results"][0]["result"] == "NOT EXPOSED"  # exposure binds everyone
+    renamed = await call(hass, "registry_edit", {"op": "rename", "target": "switch.study_plug", "value": "Desk plug"}, user_id=alex.id)
     assert renamed.data["ok"] and er.async_get(hass).async_get("switch.study_plug").name == "Desk plug"
     for tool, args in [("changes", {}), ("routine", {"op": "list"}), ("backup", {}), ("diagnose_device", {"target": "Desk plug"}),
                        ("log_run", {"op": "calls"})]:
-        res = await call(hass, tool, args, user_id=chris.id)
+        res = await call(hass, tool, args, user_id=alex.id)
         assert "administrator" not in str(res.data.get("error", "")), (tool, res.data)
-    assert "light.den_lamp" in _ids(await call(hass, "house_map", user_id=chris.id))  # the option's default: look at all
+    assert "light.den_lamp" in _ids(await call(hass, "house_map", user_id=alex.id))  # the option's default: look at all
     # Nobody signed in (a voice speaker): switches what's exposed, changes no setup.
     res = await call(hass, "act", {"action": "switch.turn_on", "entity_ids": ["switch.study_plug"]}, user_id=SPEAKER)
     assert res.data["results"][0]["result"] == "CHECKED"
@@ -288,10 +288,10 @@ async def test_a_member_switches_a_real_entity_through_home_assistants_own_permi
 
     assert await async_setup_component(hass, "input_boolean", {"input_boolean": {"guest_mode": {"name": "Guest mode"}}})
     async_expose_entity(hass, "conversation", "input_boolean.guest_mode", True)
-    _chris, kelsey = await _household(hass)
-    res = await call(hass, "act", {"action": "input_boolean.turn_on", "entity_ids": ["input_boolean.guest_mode"]}, user_id=kelsey.id)
+    _alex, robin = await _household(hass)
+    res = await call(hass, "act", {"action": "input_boolean.turn_on", "entity_ids": ["input_boolean.guest_mode"]}, user_id=robin.id)
     assert res.data["results"][0]["result"] == "CHECKED" and hass.states.get("input_boolean.guest_mode").state == "on"
-    assert hass.states.get("input_boolean.guest_mode").context.user_id == kelsey.id
+    assert hass.states.get("input_boolean.guest_mode").context.user_id == robin.id
     res = await call(hass, "act", {"action": "input_boolean.turn_off", "entity_ids": ["input_boolean.guest_mode"]},
                      user_id=hass_read_only_user.id)
     assert res.data["results"][0]["result"] == "NOT ALLOWED" and hass.states.get("input_boolean.guest_mode").state == "on"
