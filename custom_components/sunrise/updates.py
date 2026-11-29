@@ -2,7 +2,8 @@
 any agent an administrator has connected, then restart Home Assistant so it loads. Owner, 2026-11-28:
 "build a way to facilitate deploys from the cloud".
 
-Uses HACS's own update entities (`update.<name>_update`, platform hacs): HACS downloads the release from
+Uses HACS's own update entities (`update.<name>_update`, platform hacs; from Home Assistant 2026.11 the
+Marketplace's, platform marketplace): HACS downloads the release from
 GitHub, so Sunrise itself still makes no internet calls. Nothing else is installable here: only an update
 entity HACS made. Undo is the same call with the version it reports as `previous`."""
 
@@ -15,12 +16,14 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
+# Who makes the update entities: HACS, and from Home Assistant 2026.11 the Marketplace it became.
+STORES = ("hacs", "marketplace")
 INSTALL_WAIT_S = 45.0  # the MCP Server ends a request at 60 s
 RESTART_AFTER_S = 3.0  # so the answer reaches the agent before Home Assistant goes down
 
 
 def _hacs_updates(hass: HomeAssistant) -> list[str]:
-    return sorted(e.entity_id for e in er.async_get(hass).entities.values() if e.platform == "hacs" and e.domain == "update")
+    return sorted(e.entity_id for e in er.async_get(hass).entities.values() if e.platform in STORES and e.domain == "update")
 
 
 def _row(hass: HomeAssistant, eid: str) -> dict[str, Any]:
