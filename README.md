@@ -78,6 +78,24 @@ Assistant's logbook has a line. If the same routine keeps doing it to the same t
 **Adapted**, with the reason added to its description and a line in `log.md`. `changes` lists it and `undo`
 puts it back. Never a lock, alarm, garage door or gate.
 
+### It notices what stopped answering
+
+Home Assistant marks a thing unavailable the moment it misses a beat, and most of those are blips. Sunrise
+watches at home, with no AI: a light, switch, lock, speaker or thermostat that was answering and has been
+gone ten minutes is a problem, said once on Home Assistant's own bus (`sunrise_problem`, then
+`sunrise_problem_cleared` when it's back) for whatever tells the household: Console pushes it to their
+phones with **Try to fix** and **Show me how**; an automation of your own can listen too. Left out: a thing
+that comes and goes by itself (a lamp on a wall switch) until it's been gone a day, anything your house's
+notes (`house.md`) say is off on purpose, and anything that was never answering. Several dropping together
+are one problem, the network, not several. Nothing leaves the machine.
+
+### Suggestions bring things together
+
+A routine Sunrise suggests (`routine` op=suggest: saved switched off, labelled **Suggested**, tried with a
+tap) has to connect at least two things: a door, a person or the sun with a light; several lights, a room
+or a scene at once. One lamp on a clock isn't a suggestion, and the tool refuses it. A routine you ask for
+can be as small as you like.
+
 ### Updating from anywhere
 
 A merge to `main` that raises the version publishes a release by itself (CI's `release` job, once every

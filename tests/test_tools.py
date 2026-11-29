@@ -394,9 +394,15 @@ async def test_a_suggestion_is_saved_off_labelled_without_a_yes_run_by_a_tap_kep
     lamp = "light.den_lamp"
     async_expose_entity(hass, "conversation", lamp, True)
     calls = async_mock_service(hass, "light", "turn_off")
-    config = {"alias": "Den lamp off at night", "description": "Off by hand around 23:10 on 9 of 14 nights",
-              "triggers": [{"trigger": "time", "at": "23:15:00"}],
-              "actions": [{"action": "light.turn_off", "target": {"entity_id": lamp}}]}
+    alone = {"alias": "Den lamp off at night", "description": "Off by hand around 23:10 on 9 of 14 nights",
+             "triggers": [{"trigger": "time", "at": "23:15:00"}],
+             "actions": [{"action": "light.turn_off", "target": {"entity_id": lamp}}]}
+    # One lamp on a clock brings nothing together: it isn't a suggestion (owner, 2026-11-29).
+    refused = await call(hass, "routine", {"op": "suggest", "config": alone}, user_id=SPEAKER)
+    assert refused.data["saved"] is False and "at least two things together" in refused.data["why"], refused.data
+    config = {**alone, "alias": "Den lamp off when the last person leaves", "description": "Off by hand within a minute of leaving on 9 of 14 days",
+              "triggers": [{"trigger": "state", "entity_id": "person.someone", "to": "not_home"}]}
+    hass.states.async_set("person.someone", "home")
 
     # Made unattended (nobody signed in, as Console's nightly run is): saved, but off and labelled.
     made = await call(hass, "routine", {"op": "suggest", "config": config}, user_id=SPEAKER)

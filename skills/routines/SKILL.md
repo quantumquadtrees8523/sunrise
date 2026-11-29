@@ -81,10 +81,15 @@ the agent that tracks the taps keeps it (`routine` op=keep) once it has earned t
 2. Pick at most the number of suggestions asked for. Each needs evidence from `usage`: a time or a pairing
    that held on most days. No evidence, no suggestion. Prefer turning things off over turning them on.
    An entry in `follows` is evidence as it stands: save its `routine` unchanged, strongest first.
+   **A suggestion brings at least two things together**: a sensor, a person or the sun with what it
+   switches, or several things switched at once (the lights that go off within a minute of each other at
+   night are one routine, not three). One lamp on a clock is not a suggestion: find what goes with it, or
+   drop it.
 3. Write each like phase 2 (a name people would say, a one-line `description` with the evidence, e.g.
-   "The den lamp went off by hand around 23:10 on 9 of the last 14 nights"). Then `routine` op=suggest.
-   It refuses anything guarded, audible or not exposed, and anything Home Assistant doesn't have; drop
-   those rather than working around them.
+   "The den lamp and the hall light went off by hand within a minute of each other around 23:10 on 9 of
+   the last 14 nights"). Then `routine` op=suggest. It refuses anything guarded, audible or not exposed,
+   anything Home Assistant doesn't have, and anything that names fewer than two things; drop those
+   rather than working around them.
 4. Never `act`, `try` or `keep` while suggesting: nothing in the house changes tonight.
    **Live suggestions**: only when the request says the owner wants suggestions live, save with
    `routine` op=suggest `on=true`. It then runs on its own trigger from now on, still labelled

@@ -7,8 +7,8 @@ description: Makes the house more connected - links what the house already knows
 
 Read `references/HOUSE-BASICS.md` first. Done means the rubric in `references/RUBRIC.md` passes.
 
-**Result:** one connection the owner said yes to is built, tested with read-back and undoable; the
-next is offered; memory knows what was pitched, built, declined, and any budget they gave.
+**Result:** one connection the owner said yes to is built, tested with read-back and undoable; the next is offered, and two or
+three more wait in the house as suggestions; memory knows what was pitched, built, declined, suggested, and any budget they gave.
 
 **The idea:** a house gets smarter when something it already *knows* makes something *happen*
 somewhere else. "The phone got home, so the lights come on." "The internet dropped, so the phone
@@ -19,10 +19,8 @@ finished idea in the owner's words and one question. You suggest; the owner deci
 
 ## Hard rules
 
-- Every idea uses this house's real devices and people by the names they use, and cites evidence
-  (a habit from `usage`, a signal nothing reads, a routine they kept on). No evidence, no idea.
-- Lead with **one** idea, fully worked out; at most two more, one line each; **one** yes/no question.
-  Never end with "which would you like?" or a menu.
+- Every idea uses this house's real devices and people by the names they use, and cites evidence (a habit from `usage`, a signal nothing reads, a routine they kept on). No evidence, no idea.
+- Lead with **one** idea, fully worked out; at most two more, one line each; **one** yes/no question. Never end with "which would you like?" or a menu.
 - Never pitch what `suggestions.md` holds, whatever the answer was, or what `owner.md` rules out.
 - Tidy-ups and repairs are not ideas. Raise one only as a step inside the idea it blocks.
 - Prefer a signal over a clock: sunset over "16:30", "the phone got home" over "18:00".
@@ -66,9 +64,8 @@ Mark what is **already connected** (each routine that is on) and what **nothing 
 | One place | the routines, the music or one room → a dashboard with toggles |
 | Talk to it | a spoken request → a spoken reply on a speaker in that room |
 
-Mark each: **ready** (both ends exist, nothing connects them), **one step away** (one owner step
-first: expose a phone, sign in to a music service, power-cycle a speaker; say which) or **needs a
-purchase**.
+Mark each: **ready** (both ends exist, nothing connects them), **one step away** (one owner step first: expose a phone, sign in
+to a music service, power-cycle a speaker; say which) or **needs a purchase**.
 
 ## Phase 3: what others have built
 
@@ -84,14 +81,14 @@ community forum, its blueprint exchange and owner forums over shops and listicle
 - In the pitch, say where it came from in a few words ("people on the Home Assistant forum do
   this") and keep the link for the report.
 - No search tool or no internet: skip this phase and say so in one line.
+- Handed community ideas by whoever called you (an onboarding that searched while the owner was busy): use them, with their links, and don't search again.
 
 ## Phase 4: choose and pitch
 
 Drop what `owner.md` rules out and every recipe whose signal and response match a line in
 `suggestions.md`, even in other words or as part of a bigger idea; "pending" counts. Rank: ready, then one step away, then
-needs a purchase; an idea that extends something they use (a named look, a routine they kept on,
-a `usage` habit) first; a moment with no connection yet before one that has some; crossing devices
-before staying on one. Pitch the top one like this:
+needs a purchase; an idea that extends something they use (a named look, a routine they kept on, a `usage` habit) first; a
+moment with no connection yet before one that has some; crossing devices before staying on one. Pitch the top one like this:
 
 > **First I'd build this: when your phone gets home after dark, the living room comes on in your
 > evening look.** Your phone already tells the house when you're home, and you switched those lights
@@ -117,6 +114,10 @@ otherwise "Saved, but I couldn't confirm it works", and why. A tool answering "o
 read-back, and a notice you couldn't read back was not sent. Then say what now works in one sentence and offer the next recipe in the chain as one question
 ("Now that the lights know you're home, want the music to start too?"). Declined: "Fine, I won't bring that up again."
 
+## Phase 5b: leave the next ideas as suggestions
+
+After the first idea is built or declined, save the next **two or three** strong, **ready** ideas with `routine` op=suggest: real routines, switched off and labelled Suggested, that wait in the house's chat (and reach the owner's phone where the house has Console) until someone taps one to try it; nothing runs by itself. Each **brings at least two things together** (a signal and a response on another device, or several devices at once): the tool refuses one lamp on a clock, so pick a better idea rather than working around it. Each `description` is one plain line: why here, and where it came from ("You switched both on by hand most evenings. Idea from the Home Assistant forum."). Never one declined today or already in `suggestions.md`, never safety-related or audible, at most 3; if the tool says there's no room, stop. Then one sentence ("I've left two more ideas in the chat as suggestions: tap one to try it once") and don't pitch them again now. No ready idea beyond the first: save none.
+
 ## Phase 6: a budget and what to buy
 
 When the owner asks what to buy, names a sum, or said yes to planning one:
@@ -138,8 +139,8 @@ When the owner asks what to buy, names a sum, or said yes to planning one:
 
 ## Phase 7: save what was learned
 
-- `suggestions.md`: one line per idea pitched today: date, moment, idea, evidence, where it came from
-  (this house or a link), and the answer (accepted, declined, later). Old lines stay.
+- `suggestions.md`: one line per idea pitched or left as a suggestion today: date, moment, idea, evidence, where it came from
+  (this house or a link), and the answer (accepted, declined, later, or "suggested": waiting in the chat). Old lines stay.
 - `owner.md`: preferences learned and the budget, dated ("notices go to the iPad"; "about $150").
 - `house.md`: the connection built, with date, signal, response and how to undo it; the recipes still
   one step away or waiting on a purchase, and what they wait on.
@@ -155,6 +156,5 @@ A term they don't know: `explain`. Called from `learn-the-house` and `welcome`.
 
 ## Report
 
-What was built and tested (in the owner's words), what was offered next, what waits on an owner step
-or a purchase, the shopping plan and its total if one was made, sources for outside ideas, and how
-to undo each change. No ids unless asked.
+What was built and tested (in the owner's words), what was offered next, what waits on an owner step or a purchase, the shopping
+plan and its total if one was made, sources for outside ideas, and how to undo each change. No ids unless asked.
