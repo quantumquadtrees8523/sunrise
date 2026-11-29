@@ -616,8 +616,45 @@ async def usage(hass: HomeAssistant, tally: UsageTally | None, days: int = 14) -
 
 # --- backup -------------------------------------------------------------------------------------
 
+# What a checkpoint is, in the words the agent passes on (README "Checkpoints are local" says the same).
+CHECKPOINT_HOLDS = ("Home Assistant's configuration folder (its settings, people's accounts, every integration's setup "
+                    "and sign-ins, Sunrise's memory and skills) and its history database. No add-ons, no media.")
+WHERE = {"backup.local": "the backups folder in Home Assistant's configuration folder (/config/backups)",
+         "hassio.local": "Home Assistant OS's backup folder (/backup)"}
+
+
+def _backup_key(manager: Any) -> str | None:
+    """The household's backup encryption key: the one Home Assistant's own automatic backups use (Settings → System →
+    Backups; Console's recovery code is this key). None when it has none."""
+    try:
+        return manager.config.data.create_backup.password or None
+    except AttributeError:
+        return None
+
+
+def _encrypts_here(manager: Any, agent_id: str) -> bool:
+    """Whether Home Assistant encrypts backups kept in this location when it has a key (its per-location setting)."""
+    try:
+        config = manager.config.data.agents.get(agent_id)
+    except AttributeError:
+        return True
+    return config is None or bool(config.protected)
+
+
+def _unencrypted_why(manager: Any, agent_id: str) -> str:
+    if not _backup_key(manager):
+        return ("This checkpoint isn't encrypted: Home Assistant has no backup encryption key yet (Settings → System → "
+                "Backups; Console's recovery code sets one). It is still kept on this machine only.")
+    if not _encrypts_here(manager, agent_id):
+        return ("This checkpoint isn't encrypted: Home Assistant is set not to encrypt backups kept on this system "
+                "(Settings → System → Backups → Locations → This system). It is still kept on this machine only.")
+    return "This checkpoint isn't encrypted (Home Assistant made it without its key). It is still kept on this machine only."
+
+
 async def backup(hass: HomeAssistant, op: str, wait_s: float = 40.0) -> dict[str, Any]:
     """Home Assistant's own backup to its local storage (never a cloud location), then read back.
+    It is encrypted with the household's backup key when Home Assistant has one (the same key, and the same
+    encryption, as its own automatic backups), and each answer says whether it is.
     Waits at most 40 s: the MCP Server ends a request at 60 s; a longer backup keeps running and
     op=list confirms it."""
     if "backup" not in hass.config.components:
@@ -626,18 +663,25 @@ async def backup(hass: HomeAssistant, op: str, wait_s: float = 40.0) -> dict[str
     from homeassistant.components.backup.const import DATA_MANAGER  # noqa: PLC0415
 
     manager = hass.data[DATA_MANAGER]
+    local = list(manager.local_backup_agents)
 
     async def listed() -> list[dict[str, Any]]:
         backups, _errors = await manager.async_get_backups()
-        rows = [{"id": b.backup_id, "name": b.name, "date": b.date, "size_mb": round((b.size or 0) / 1e6, 1)} for b in backups.values()]
+        rows = []
+        for b in backups.values():
+            kept = getattr(b, "agents", None) or {}  # where Home Assistant keeps each copy, and whether it's encrypted
+            here = next((kept[a] for a in local if a in kept), None)
+            copy = here or next(iter(kept.values()), None) or b
+            rows.append({"id": b.backup_id, "name": b.name, "date": b.date,
+                         "size_mb": round((getattr(copy, "size", 0) or 0) / 1e6, 1),
+                         "encrypted": bool(getattr(copy, "protected", False)), "on_this_machine": here is not None or not kept})
         return sorted(rows, key=lambda r: r["date"], reverse=True)
 
     if op == "list":
         rows = await listed()
-        return {"backups": rows[:10], "count": len(rows)}
+        return {"backups": rows[:10], "count": len(rows), "holds": CHECKPOINT_HOLDS}
     if op != "create":
         raise HomeAssistantError("op is create or list")
-    local = list(manager.local_backup_agents)
     if not local:
         return {"error": "Home Assistant has no local backup location, so I made no backup.", "confirmed": False}
     started = dt_util.utcnow()
@@ -645,7 +689,7 @@ async def backup(hass: HomeAssistant, op: str, wait_s: float = 40.0) -> dict[str
     task = hass.async_create_task(manager.async_create_backup(
         agent_ids=[local[0]], include_addons=None, include_all_addons=False, include_database=True,
         include_folders=None, include_homeassistant=True, name=f"Sunrise {dt_util.now().strftime('%Y-%m-%d %H:%M')}",
-        password=None))
+        password=_backup_key(manager)))
     try:
         await asyncio.wait_for(asyncio.shield(task), timeout=wait_s)
     except TimeoutError:
@@ -656,5 +700,11 @@ async def backup(hass: HomeAssistant, op: str, wait_s: float = 40.0) -> dict[str
     new = [r for r in await listed() if r["id"] not in before]
     if not new:
         return {"confirmed": False, "error": "Home Assistant says it finished, but no new backup is listed. Don't make changes."}
-    return {"confirmed": True, "backup": new[0], "started": started.isoformat(timespec="seconds"),
-            "restore": "Settings → System → Backups → pick this one → Restore."}
+    out = {"confirmed": True, "backup": new[0], "encrypted": new[0]["encrypted"], "holds": CHECKPOINT_HOLDS,
+           "where": WHERE.get(local[0], "Home Assistant's backup folder on this machine"),
+           "started": started.isoformat(timespec="seconds"),
+           "restore": "Settings → System → Backups → pick this one → Restore."
+                      + (" Home Assistant asks for the backup encryption key (the recovery code)." if new[0]["encrypted"] else "")}
+    if not new[0]["encrypted"]:
+        out["note"] = _unencrypted_why(manager, local[0])
+    return out

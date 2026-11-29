@@ -65,6 +65,9 @@ Exit: the facts for this question, each from a tool result.
   (`behavior_log`, `behavior_revert`). House changes are separate (`changes`, `undo`).
 - **It stays home.** Sunrise itself makes no internet calls. Everything it keeps is on the box, in
   the `sunrise` folder beside Home Assistant's configuration.
+- **Checkpoints** are Home Assistant backups on this machine only: its configuration (accounts and
+  sign-ins included), Sunrise's memory and skills, and the history. Each is encrypted with Home
+  Assistant's backup key only when it has one; `backup` op=list says which are.
 - **It sits behind Assist's permissions.** It switches only what the owner exposed to voice
   assistants (Settings, Voice assistants, Expose). Changing the house's setup needs an administrator.
   A member (signed in, not an administrator) switches and sees what's exposed and keeps their own

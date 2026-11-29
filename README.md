@@ -42,7 +42,24 @@ bigger request chains skills, each finishing its own check before the next start
 line in a skill naming the other skill and when; there is nothing else to configure.
 
 **Checkpoints are local.** Before a change that can't be undone in one step, Sunrise makes a
-Home Assistant backup on this machine only. Nothing is sent anywhere.
+checkpoint: a backup made by Home Assistant's own backup feature, to this machine only (never a cloud
+or network location). Nothing is sent anywhere.
+
+- **What one holds:** Home Assistant's configuration folder (its settings, people's accounts, every
+  integration's setup and sign-ins, `secrets.yaml`, and Sunrise's folder: your memory, skills, their
+  history and the run logs) and its history database. No add-ons, no media.
+- **Where:** Home Assistant's backup folder on this machine (`/config/backups` on a Container install,
+  `/backup` on Home Assistant OS). It's listed in Settings → System → Backups and restores from there.
+- **Encrypted when Home Assistant has a backup key.** Sunrise uses the key Home Assistant's automatic
+  backups use (Settings → System → Backups; Console's recovery code is that key), with Home
+  Assistant's own encryption. Without a key, or when Home Assistant is set not to encrypt backups kept
+  on this system, a checkpoint isn't encrypted: anyone who can read that folder can open it. Sunrise
+  says which each time (`backup` answers `encrypted`, and op=list shows it for each). Restoring an
+  encrypted one asks for the key.
+- **Never inside another backup.** Home Assistant leaves its backups out of later backups, so a
+  checkpoint is never copied into the next one, and Sunrise never copies one anywhere else. Your memory
+  and skills (`<config>/sunrise/`) are in every Home Assistant backup, so a restore brings them back.
+- Sunrise doesn't delete old checkpoints; delete them in Settings → System → Backups.
 
 `skills/_shared/HOUSE-BASICS.md` is the reference every skill follows: find, act, read back.
 Without the internet a skill says what it can't look up and carries on with what it can do.
