@@ -11,7 +11,7 @@ import re
 from typing import Any
 
 from homeassistant.components import onboarding
-from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY
+from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, UnknownFlow
 from homeassistant.exceptions import HomeAssistantError
@@ -159,8 +159,10 @@ async def _accept_many(hass: HomeAssistant, store: Store, a: dict[str, Any]) -> 
                    "error": str(exc) if isinstance(exc, HomeAssistantError) else f"adding it failed ({type(exc).__name__})"}
         results.append({"flow_id": flow_id, **res})
     added = sum(r["accepted"] is True for r in results)
-    return {"ok": added == len(results), "added": added, "not_added": len(results) - added, "results": results,
-            "next": "tell the owner what was and wasn't added; check each is reachable without switching anything"}
+    # Added isn't working: a device on weak Wi-Fi can answer a search and still fail its setup.
+    not_working = sum(r["accepted"] is True and not r["loaded"] for r in results)
+    return {"ok": added == len(results) and not not_working, "added": added, "added_not_working": not_working, "not_added": len(results) - added, "results": results,
+            "next": "tell the owner what was added, what was added but isn't working yet (loaded false: device-diagnosis), and what wasn't; check each is reachable without switching anything"}
 
 
 async def discovered(hass: HomeAssistant, store: Store, net: N.Net, a: dict[str, Any]) -> dict[str, Any]:
@@ -210,7 +212,7 @@ async def _accept(hass: HomeAssistant, store: Store, flow_id: str, *, confirmed:
         change = await _record(hass, store, op="add_integration", target=entry_id, before=None,
                                after={"domain": row["integration"], "title": res.get("title"), "device": row["device"]})
         return {"ok": True, "accepted": True, "added": {"title": res.get("title"), "entry_id": entry_id, "integration": who},
-                "loaded": bool(entry and hass.config_entries.async_get_entry(entry_id)), "change_id": change["id"],
+                "loaded": bool(entry and entry.state is ConfigEntryState.LOADED), "change_id": change["id"],
                 "next": "name it, put it in its room and test it (add-a-device)",
                 "undo": "undo with this change_id removes it from Home Assistant"}
     if kind is FlowResultType.ABORT:

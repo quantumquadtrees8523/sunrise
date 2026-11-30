@@ -11,6 +11,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, MockMo
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 
 from custom_components.sunrise import net as N
 
@@ -195,7 +196,7 @@ async def test_search_lists_new_ones_and_adds_nothing(hass: HomeAssistant, wiz) 
     rows = (await call(hass, "discovered", {"op": "list"})).data["discovered"]
     assert [r["needs"] for r in rows if r["integration"] == "wiz"] == [{"kind": "confirm"}]
     yes = await call(hass, "discovered", {"op": "accept_many", "flow_ids": res.data["new"], "confirmed": True})
-    assert yes.data["ok"] is True and yes.data["added"] == 1
+    assert yes.data["ok"] is True and yes.data["added"] == 1 and yes.data["results"][0]["loaded"] is True
 
 
 async def test_search_waits_for_home_assistants_first_setup(hass: HomeAssistant, wiz) -> None:
@@ -203,3 +204,11 @@ async def test_search_waits_for_home_assistants_first_setup(hass: HomeAssistant,
         res = await call(hass, "discovered", {"op": "search"})
     assert res.error and "first setup" in res.data["error"]
     assert wiz == [] and not hass.config_entries.flow.async_progress_by_handler("wiz")
+
+
+async def test_accept_many_says_when_an_added_device_isnt_working(hass: HomeAssistant, found) -> None:
+    mock_integration(hass, MockModule("bulbco", async_setup_entry=AsyncMock(side_effect=ConfigEntryNotReady),
+                                      partial_manifest={"config_flow": True, "name": "BulbCo"}))
+    res = await call(hass, "discovered", {"op": "accept_many", "flow_ids": [found["bulbco"]], "confirmed": True})
+    assert res.data["added"] == 1 and res.data["added_not_working"] == 1 and res.data["ok"] is False
+    assert res.data["results"][0]["loaded"] is False and res.data["results"][0]["change_id"]
