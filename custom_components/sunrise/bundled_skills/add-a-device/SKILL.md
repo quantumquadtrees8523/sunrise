@@ -43,7 +43,8 @@ Exit: maker, model, connection type, the integration, and anything missing (say 
 
 1. Power it and put it in pairing mode: give the maker's steps, at most 3 at a time.
 2. If it joins the home network through the maker's app, the owner does that first.
-3. Check whether Home Assistant discovered it: `discovered` op=list (its Discovered list), and
+3. Check whether Home Assistant discovered it: `discovered` op=list (its Discovered list; not
+   there: op=search once, then list again), and
    `house_map` everything=true in case it was already added.
 4. Discovered, and its `needs` is confirm (just a yes): say which device it is ("BulbCo found
    Porch Bulb, model A19. Add it?"), and on the owner's yes, `discovered` op=accept with

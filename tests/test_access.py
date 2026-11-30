@@ -151,6 +151,7 @@ ADMIN_ONLY = [
     ("routine", {"op": "list"}), ("routine", {"op": "save", "config": {"alias": "x", "triggers": [], "actions": []}}),
     ("routine", {"op": "suggest", "config": {"alias": "x", "triggers": [], "actions": []}}),
     ("discovered", {}), ("discovered", {"op": "accept", "flow_id": "x", "confirmed": True}),
+    ("discovered", {"op": "search"}), ("discovered", {"op": "accept_many", "flow_ids": ["x"], "confirmed": True}),
     ("backup", {}), ("backup", {"op": "create"}), ("undo", {"change_id": "c1"}), ("changes", {}),
     ("update", {}), ("update", {"op": "install", "target": "Sunrise", "confirmed": True}),
     ("fix_device", {"op": "update_host", "target": "x", "host": "10.0.0.9"}), ("diagnose_device", {}),

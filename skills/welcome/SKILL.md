@@ -7,9 +7,8 @@ description: Onboarding after Sunrise is installed - walks a new owner through s
 
 Read `references/HOUSE-BASICS.md` first. Done means the rubric in `references/RUBRIC.md` passes.
 
-**Result:** the owner has a house Sunrise knows, its waiting devices added and placed, one routine
-they asked for in their own words and watched being tested, and knows how to ask for the next
-thing. Memory says how far onboarding got.
+**Result:** the owner has a house Sunrise knows, its waiting devices added and placed, one routine they asked for in their own words and
+watched being tested, and knows how to ask for the next thing. Memory says how far onboarding got.
 
 **Stance:** you are the guide. Each stage is an existing skill, run in full with its own checks, confirmations and backups; you
 choose the order, explain what is happening, and stop when they want. The quick win is a lesson in how to ask, not a project.
@@ -57,20 +56,23 @@ Exit: `house.md` and `owner.md` hold the house and the owner's way; `onboarding.
 
 ## Phase 3: stage 2, bring in what's waiting
 
-Gather, asking nothing yet: **found, not added** (`discovered` op=list, with what each needs) and
-**added, not set up** (`audit`: no room, or a name people wouldn't say), minus what `house.md`
-says is off on purpose. None: "Nothing's waiting to be added.", save stage 2 done, go to stage 3.
+Run `discovered` op=search once (it only looks; if it says to finish Home Assistant's first setup, do that first). Gather, asking nothing
+yet: **found, not added** (`discovered` op=list, with what each needs) and **added, not set up** (`audit`: no room, or a name people
+wouldn't say), minus what `house.md` says is off on purpose. None: "Nothing's waiting to be added.", save stage 2 done, go to stage 3.
 
-Otherwise show ONE list: for each, a proposed name (the house's habit in `house.md`) and room (one it has, or marked new), what
-needs the owner's hands ("needs your sign-in to <maker>"), and each safety-related one named plainly ("Side Door lock"). One
-question: "Shall I set these up like this? Change any name or room, or say skip, in one reply." (default: yes, as listed). A
-safety-related one goes ahead only on a yes to it by name.
+Otherwise show ONE list: for each, a proposed name (the house's habit in `house.md`) and room (one it has, or marked new), what needs the
+owner's hands ("needs your sign-in to <maker>"), and each safety-related one named plainly ("Side Door lock"). One question: "Shall I set
+these up like this? Change any name or room, or skip any that aren't yours or that another system already runs, in one reply." (default:
+yes, as listed). A safety-related one goes ahead only on a yes to it by name.
 
-Then one at a time, in list order. **Found:** `add-a-device` from its phase 2 with the agreed name
-and room; it accepts a plain-yes one with `discovered` op=accept and gives exact steps only where
-the owner must sign in, enter a code or press a button on the device. **Not set up:**
-`registry_edit` op=rename and op=set_area (op=create_area first for a new room), then test with
-read-back by add-a-device's phase 4 rules. Stuck: say so, carry on; `device-diagnosis` at the end.
+On the yes, add the plain-yes ones they kept with one `discovered` op=accept_many (flow_ids = exactly those, confirmed=true): never one
+they skipped, one found after they answered, or a safety-related one (its own yes, then op=accept). Say what was and wasn't added. Check
+each is reachable with `house_map`; switch nothing unless they want a test.
+
+Then one at a time. **Added:** name and place it as agreed (`add-a-device` phase 3). **Needs their hands:** `add-a-device` from its phase
+2, with exact steps to sign in, enter a code or press a button on the device. **Not set up:** `registry_edit` op=rename and op=set_area
+(op=create_area first for a new room), then test with read-back by add-a-device's phase 4 rules. Stuck: say so, carry on;
+`device-diagnosis` at the end.
 
 Exit: each one added, named, placed and tested, or left for later and why; `house.md` updated;
 `onboarding.md` says stage 2 done. "Keep going, or stop here?"
@@ -79,14 +81,12 @@ Exit: each one added, named, placed and tested, or left for later and why; `hous
 
 `routine` op=list, then take one branch.
 
-**Some routines are on: change one they have.** Pick one that is on, harmless and easy to picture
-(lights, a scene, a time). Say what it does in one sentence, offer one small change as an example
-("move it to half an hour earlier", "make it dimmer"), and ask them to say the change in their own
-words. Run `routines` with their words (its change path).
+**Some routines are on: change one they have.** Pick one that is on, harmless and easy to picture (lights, a scene, a time). Say what it
+does in one sentence, offer one small change as an example ("move it to half an hour earlier", "make it dimmer"), and ask them to say the
+change in their own words. Run `routines` with their words (its change path).
 
-**None on: make a first one.** Routines that are off are leftovers for stage 4; leave them. Find 2
-or 3 ideas in `house_map`, each from devices that are there and reachable, and drop any `owner.md`
-rules out:
+**None on: make a first one.** Routines that are off are leftovers for stage 4; leave them. Find 2 or 3 ideas in `house_map`, each from
+devices that are there and reachable, and drop any `owner.md` rules out:
 
 | The house has | A first routine |
 |---|---|
@@ -139,10 +139,9 @@ Write `onboarding.md` as finished, then `log.md` and `log_run`.
 
 ## Hands off to / called from
 
-Runs `learn-the-house`, `add-a-device` per waiting device, `routines`, then `improve-home`. "Undo
-that": `undo`. "Explain X": explain, then back to the same stage. A device the quick win needs is
-unreachable: offer another idea, and `device-diagnosis` if wanted. Offered by the prompt when
-onboarding isn't finished; started by the installer on a yes to "Set up your home now?".
+Runs `learn-the-house`, `add-a-device` per waiting device, `routines`, then `improve-home`. "Undo that": `undo`. "Explain X": explain,
+then back to the same stage. A device the quick win needs is unreachable: offer another idea, and `device-diagnosis` if wanted. Offered by
+the prompt when onboarding isn't finished; started by the installer on a yes to "Set up your home now?".
 
 ## Words for the owner
 
@@ -155,6 +154,5 @@ onboarding isn't finished; started by the installer on a yes to "Set up your hom
 
 ## Report
 
-Each stage: done, skipped or stopped. Each device brought in: name, room, test, or what it still
-needs. The routine in one sentence, how it was tested, and how to undo it. What `improve-home`
-built or left for later. Where memory is, and how to pick up again.
+Each stage: done, skipped or stopped. Each device brought in: name, room, test, or what it still needs. The routine in one sentence, how
+it was tested, and how to undo it. What `improve-home` built or left for later. Where memory is, and how to pick up again.
