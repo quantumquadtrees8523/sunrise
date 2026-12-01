@@ -64,6 +64,11 @@ class Helper:
         """The device's new address, by searching the network."""
         return None
 
+    async def search(self, hass: HomeAssistant, net: N.Net, subnets: list[str]) -> dict[str, dict[str, Any]] | None:
+        """Every device of this kind that answers, as {mac: what its integration's discovery step takes};
+        None when this kind can't be searched for. Only looks."""
+        return None
+
     async def move(self, hass: HomeAssistant, net: N.Net, d: Dev, entry: Any, new: str) -> str | None:
         """Point Home Assistant at `new` through the integration's own setup; an error, or None when it took."""
         return "Sunrise can't change this kind of device's address."
@@ -113,6 +118,10 @@ class Wiz(Helper):
 
     async def find(self, hass, net, d, subnets):
         return (await hass.async_add_executor_job(N.wiz_discover, net, subnets)).get(d.mac or "")
+
+    async def search(self, hass, net, subnets):
+        found = await hass.async_add_executor_job(N.wiz_discover, net, subnets)
+        return {mac: {"ip_address": ip, "mac_address": mac} for mac, ip in found.items()}
 
     async def move(self, hass, net, d, entry, new):
         """WiZ's own config flow reads the bulb's MAC, finds the entry with that MAC, updates its host and reloads it."""

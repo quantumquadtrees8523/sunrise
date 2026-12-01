@@ -120,7 +120,7 @@ async def _registry_edit(hass, rt, a, ctx):
 async def _discovered(hass, rt, a, ctx):
     from . import discovered  # noqa: PLC0415
 
-    return await discovered.discovered(hass, rt.store, a)
+    return await discovered.discovered(hass, rt.store, rt.net, a)
 
 
 async def _undo(hass, rt, a, ctx):
@@ -348,10 +348,14 @@ SPECS: list[Spec] = [
     Spec("discovered", "Devices Home Assistant found", "Devices Home Assistant discovered on the network that nobody added yet. "
          "op=list: each one's integration, the name, model or address Home Assistant shows, how it was found, and what it needs "
          "now: confirm (just a yes), fields, sign_in or choice. op=accept: add one whose step is a plain confirm, with "
-         "confirmed=true after the owner's yes for that device; returns change_id for undo. Anything needing a sign-in, code "
-         "or password the owner finishes in Home Assistant. Locks, alarms, doors, heating and valves need that yes too.",
-         {_o("op", "list or accept"): str, _o("flow_id", "accept: the one to add, from op=list"): str,
-          _o("confirmed", "the owner said yes to adding exactly this device"): bool}, CHANGES, _discovered,
+         "confirmed=true after the owner's yes for that device; returns change_id for undo. op=accept_many: add several with one "
+         "yes to a list you showed (flow_ids = only the ones they kept, confirmed=true); each gets its own result. op=search: "
+         "everything Home Assistant has found, of every brand, and which of its finders are loaded. A helper can also search for "
+         "kinds it can miss (an extra; the one helper today is for WiZ) and put new ones in the list. Adds nothing, and can't find every device. Anything needing a sign-in, code "
+         "or password the owner finishes in Home Assistant. Locks, alarms, doors, heating and valves are refused in accept_many: each needs its own yes and op=accept.",
+         {_o("op", "list, search, accept or accept_many"): str, _o("flow_id", "accept: the one to add, from op=list"): str,
+          _o("flow_ids", "accept_many: the ones the owner approved, from op=list"): [str],
+          _o("confirmed", "the owner said yes to adding exactly this device, or exactly this list"): bool}, CHANGES, _discovered,
          setup=lambda a: (a.get("op") or "list") != "list"),
     Spec("changes", "What Sunrise changed", "The latest changes made to the house through these tools, newest first: what, which "
          "thing, when, and whether it was undone. Each has a change_id for undo. Changes nothing.",

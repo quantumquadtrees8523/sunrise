@@ -24,7 +24,9 @@ GUARDED_PLATFORMS = (*GUARDED_DOMAINS, "cover", "climate", "water_heater", "valv
 # Where a device Home Assistant found by itself (its Discovered list) came from. Not user, reauth,
 # reconfigure, import, ignore or system: those aren't discoveries waiting for a yes.
 DISCOVERY_SOURCES = ("zeroconf", "dhcp", "ssdp", "bluetooth", "homekit", "usb", "mqtt", "integration_discovery",
-                     "discovery", "hassio")
+                     "discovery", "hassio", "hardware", "esphome")
+# The parts of Home Assistant that find devices of any brand by themselves, all the time (default_config loads them).
+DISCOVERERS = ("zeroconf", "ssdp", "dhcp", "bluetooth", "usb")
 
 # Options (Settings > Devices & services > Sunrise > Configure). Off: the read tools see only what's exposed to
 # voice assistants, like everything else Sunrise does (access.py).
