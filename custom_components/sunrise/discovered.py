@@ -2,8 +2,8 @@
 Settings → Devices & services → Discovered list). Lists them with what each still needs, and accepts
 one only when its current step is a plain confirm: never a field, a sign-in, a code or a password.
 `accept_many` adds the devices on a list the owner approved, one by one: guarded ones are left out, each
-needs its own yes. `search` looks for kinds Home Assistant can miss (helpers.py) and puts new ones in
-that same list; it adds nothing. An accepted device is in the change log, so `undo` removes the entry it made."""
+needs its own yes. `search` returns what Home Assistant found, of every brand, and which of its
+finders are loaded; device helpers (helpers.py) only add kinds it can miss to that same list. It adds nothing. An accepted device is in the change log, so `undo` removes the entry it made."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from homeassistant.data_entry_flow import FlowResultType, UnknownFlow
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 
-from .const import DISCOVERY_SOURCES, GUARDED_PLATFORMS
+from .const import DISCOVERERS, DISCOVERY_SOURCES, GUARDED_PLATFORMS
 from . import net as N
 from .helpers import HELPERS
 from .house import _record
@@ -101,7 +101,8 @@ async def _row(hass: HomeAssistant, f: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _search(hass: HomeAssistant, store: Store, net: N.Net) -> dict[str, Any]:
-    """Look for devices Home Assistant can miss, and put new ones in its Discovered list. Adds nothing."""
+    """Everything Home Assistant has found, of any brand, after the device helpers put what it missed in the
+    same list. Adds nothing."""
     # Until its own first setup is done, Home Assistant adds some discovered devices (WiZ) without asking.
     if not onboarding.async_is_onboarded(hass):
         raise HomeAssistantError("finish Home Assistant's own first setup before searching: until then it can add "
@@ -112,7 +113,11 @@ async def _search(hass: HomeAssistant, store: Store, net: N.Net) -> dict[str, An
     subs = await subnets(hass, devices(hass))
     out: dict[str, Any] = {"ok": True, "answered": {}, "new": [], "already_known": 0, "not_listed": []}
     for domain, helper in HELPERS.items():
-        found = await helper.search(hass, net, subs)
+        try:
+            found = await helper.search(hass, net, subs)
+        except Exception as exc:  # noqa: BLE001  (an extra: without it, Home Assistant's own list still stands)
+            out.setdefault("helpers_failed", []).append({"integration": domain, "reason": type(exc).__name__})
+            continue
         if found is None:
             continue
         out["answered"][domain] = len(found)
@@ -138,7 +143,14 @@ async def _search(hass: HomeAssistant, store: Store, net: N.Net) -> dict[str, An
                 out["not_listed"].append({"integration": domain, "reason": res.get("reason")})
             else:
                 out["new"].append(res["flow_id"])
-    out["note"] = ("new ones are in op=list now; show them to the owner before adding any. Another Home Assistant or "
+    rows = [await _row(hass, f) for f in _flows(hass)]
+    out |= {"discovered": rows, "count": len(rows),
+            "finders": {"loaded": [d for d in DISCOVERERS if d in hass.config.components],
+                        "not_loaded": [d for d in DISCOVERERS if d not in hass.config.components]}}
+    out["note"] = ("discovered is everything waiting, of every brand: Home Assistant looks all the time, so something just "
+                   "switched on can take a few minutes. A finder in not_loaded isn't looking; a loaded one may still lack its "
+                   "hardware (a Bluetooth radio). Nothing finds every device: for one that's missing, ask its make and model "
+                   "(add-a-device). Show the list to the owner before adding any. Another Home Assistant or "
                    "app may already control a device found here, and a search can't tell: ask.")
     return out
 

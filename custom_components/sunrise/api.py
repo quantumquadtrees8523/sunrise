@@ -350,7 +350,8 @@ SPECS: list[Spec] = [
          "now: confirm (just a yes), fields, sign_in or choice. op=accept: add one whose step is a plain confirm, with "
          "confirmed=true after the owner's yes for that device; returns change_id for undo. op=accept_many: add several with one "
          "yes to a list you showed (flow_ids = only the ones they kept, confirmed=true); each gets its own result. op=search: "
-         "look for devices Home Assistant can miss, of kinds Sunrise has a helper for (WiZ today), and put new ones in the list; adds nothing. Anything needing a sign-in, code "
+         "everything Home Assistant has found, of every brand, and which of its finders are loaded. A helper can also search for "
+         "kinds it can miss (an extra; the one helper today is for WiZ) and put new ones in the list. Adds nothing, and can't find every device. Anything needing a sign-in, code "
          "or password the owner finishes in Home Assistant. Locks, alarms, doors, heating and valves are refused in accept_many: each needs its own yes and op=accept.",
          {_o("op", "list, search, accept or accept_many"): str, _o("flow_id", "accept: the one to add, from op=list"): str,
           _o("flow_ids", "accept_many: the ones the owner approved, from op=list"): [str],

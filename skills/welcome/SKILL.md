@@ -57,7 +57,7 @@ Exit: `house.md` and `owner.md` hold the house and the owner's way; `onboarding.
 ## Phase 3: stage 2, bring in what's waiting
 
 Run `discovered` op=search once (it only looks; if it says to finish Home Assistant's first setup, do that first). Gather, asking nothing
-yet: **found, not added** (`discovered` op=list, with what each needs) and **added, not set up** (`audit`: no room, or a name people
+yet: **found, not added** (every brand in that search's `discovered`, with what each needs) and **added, not set up** (`audit`: no room, or a name people
 wouldn't say), minus what `house.md` says is off on purpose. None: "Nothing's waiting to be added.", save stage 2 done, go to stage 3.
 
 Otherwise show ONE list: for each, a proposed name (the house's habit in `house.md`) and room (one it has, or marked new), what needs the

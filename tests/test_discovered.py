@@ -212,3 +212,43 @@ async def test_accept_many_says_when_an_added_device_isnt_working(hass: HomeAssi
     res = await call(hass, "discovered", {"op": "accept_many", "flow_ids": [found["bulbco"]], "confirmed": True})
     assert res.data["added"] == 1 and res.data["added_not_working"] == 1 and res.data["ok"] is False
     assert res.data["results"][0]["loaded"] is False and res.data["results"][0]["change_id"]
+
+
+async def test_search_covers_every_brand_and_source_without_a_helper(hass: HomeAssistant, found, monkeypatch) -> None:
+    monkeypatch.setattr("custom_components.sunrise.discovered.HELPERS", {})
+    for finder in ("zeroconf", "dhcp"):
+        hass.config.components.add(finder)
+    with patch("homeassistant.components.onboarding.async_is_onboarded", return_value=True):
+        res = await call(hass, "discovered", {"op": "search"})
+    rows = {r["integration"]: r for r in res.data["discovered"]}
+    assert {d: r["source"] for d, r in rows.items()} == {"bulbco": "zeroconf", "doorco": "dhcp", "pinco": "homekit", "cloudco": "ssdp"}
+    assert rows["bulbco"]["needs"] == {"kind": "confirm"} and rows["cloudco"]["needs"] == {"kind": "sign_in"}
+    assert rows["doorco"]["guarded"] == ["lock"]
+    assert res.data["finders"] == {"loaded": ["zeroconf", "dhcp"], "not_loaded": ["ssdp", "bluetooth", "usb"]}
+    assert not hass.config_entries.async_entries("bulbco")
+    yes = await call(hass, "discovered", {"op": "accept_many", "flow_ids": [rows["bulbco"]["flow_id"]], "confirmed": True})
+    assert yes.data["ok"] is True and yes.data["added"] == 1
+
+
+async def test_a_failing_helper_doesnt_hide_other_brands(hass: HomeAssistant, found, monkeypatch) -> None:
+    helper = AsyncMock()
+    helper.search.side_effect = OSError("secret detail")
+    monkeypatch.setattr("custom_components.sunrise.discovered.HELPERS", {"anyco": helper})
+    with patch("homeassistant.components.onboarding.async_is_onboarded", return_value=True):
+        res = await call(hass, "discovered", {"op": "search"})
+    assert res.data["helpers_failed"] == [{"integration": "anyco", "reason": "OSError"}] and res.data["count"] == 4
+    assert "secret detail" not in str(res.data)
+
+
+@pytest.mark.parametrize("source", ["bluetooth", "usb", "mqtt", "hardware", "esphome"])
+async def test_search_and_accept_work_for_other_sources(hass: HomeAssistant, monkeypatch, source) -> None:
+    await setup_integration(hass)
+    _integration(hass, "sensorco", "SensorCo")
+    monkeypatch.setattr("custom_components.sunrise.discovered.HELPERS", {})
+    flow = type("Flow", (ConfirmFlow,), {f"async_step_{source}": ConfirmFlow._found})
+    with mock_config_flow("sensorco", flow), patch("homeassistant.components.onboarding.async_is_onboarded", return_value=True):
+        r = await hass.config_entries.flow.async_init("sensorco", context={"source": source}, data={"name": "Hall Sensor"})
+        res = await call(hass, "discovered", {"op": "search"})
+        assert [(x["flow_id"], x["source"]) for x in res.data["discovered"]] == [(r["flow_id"], source)]
+        yes = await call(hass, "discovered", {"op": "accept", "flow_id": r["flow_id"], "confirmed": True})
+    assert yes.data["accepted"] is True and yes.data["loaded"] is True
