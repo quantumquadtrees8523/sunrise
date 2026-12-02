@@ -207,6 +207,21 @@ async def test_registry_edits_read_back_and_undo(hass: HomeAssistant, house) -> 
     assert ar.async_get(hass).async_get_area_by_name("Hallway") is None
 
 
+async def test_the_house_has_a_name_the_agent_can_read_change_and_undo(hass: HomeAssistant, house) -> None:
+    was = hass.config.location_name
+    assert (await call(hass, "house_map")).data["house"] == was
+    assert (await call(hass, "house_map", {"room": "kitchen"})).data["house"] == was
+    res = await call(hass, "registry_edit", {"op": "rename_house", "value": "  Makaan "})
+    assert res.data["ok"] and res.data["read_back"] == "Makaan" and res.data["was"] == was
+    assert hass.config.location_name == "Makaan" and (await call(hass, "house_map")).data["house"] == "Makaan"
+    same = await call(hass, "registry_edit", {"op": "rename_house", "value": "Makaan"})
+    assert same.data["changed"] is False and "change_id" not in same.data
+    empty = await call(hass, "registry_edit", {"op": "rename_house", "value": " "})
+    assert empty.error and "new name" in empty.data["error"]
+    await call(hass, "undo", {"change_id": res.data["change_id"]})
+    assert hass.config.location_name == was
+
+
 async def test_remove_entity_only_for_leftovers_and_undo_puts_it_back(hass: HomeAssistant, house) -> None:
     refused = await call(hass, "registry_edit", {"op": "remove_entity", "target": "automation.night_mode_2"})
     assert refused.error and "isn't a leftover" in refused.data["error"]

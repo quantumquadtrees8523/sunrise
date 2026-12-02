@@ -107,7 +107,8 @@ async def house_map(hass: HomeAssistant, room: str | None = None, everything: bo
     for area_id, r in sorted(rooms.items(), key=lambda kv: (kv[0] is None, kv[1]["room"] or "")):
         out.append({**{k: v for k, v in r.items() if k != "devices"}, "devices": list(r["devices"].values()),
                     **({"note": "these have no room"} if area_id is None else {})})
-    return {"rooms": out, "counts": counts(hass), **({} if room else {"setup": await setup_facts(hass)})}
+    return {"house": hass.config.location_name, "rooms": out, "counts": counts(hass),
+            **({} if room else {"setup": await setup_facts(hass)})}
 
 
 def nearest(hass: HomeAssistant, entity_id: str, n: int = 3, only: Callable[[str], bool] | None = None) -> list[str]:
@@ -362,8 +363,19 @@ def _find_area(hass: HomeAssistant, room: str) -> ar.AreaEntry | None:
 
 
 async def registry_edit(hass: HomeAssistant, store: Store, op: str, target: str, value: str | None) -> dict[str, Any]:
-    """rename / set_area / create_area / remove_entity, with the old value kept for `undo`."""
+    """rename / set_area / create_area / remove_entity / rename_house, with the old value kept for `undo`."""
     ents, devs, areas = er.async_get(hass), dr.async_get(hass), ar.async_get(hass)
+    if op == "rename_house":
+        name = (value or "").strip()
+        if not name:
+            raise HomeAssistantError("give the house's new name in value")
+        before = hass.config.location_name
+        if name == before:
+            return {"ok": True, "changed": False, "house": before, "note": "the house is already called that"}
+        await hass.config.async_update(location_name=name)
+        change = await _record(hass, store, op="rename_house", target="house", before=before, after=name)
+        got = hass.config.location_name
+        return {"ok": got == name, "changed": True, "house": got, "read_back": got, "was": before, "change_id": change["id"]}
     ent = ents.async_get(target)
     dev = devs.async_get(target) if not ent else None
     if op == "create_area":
@@ -415,7 +427,7 @@ async def registry_edit(hass: HomeAssistant, store: Store, op: str, target: str,
             hass.states.async_remove(ent.entity_id)
         change = await _record(hass, store, op="remove_entity", target=ent.entity_id, before=saved, after=None)
         return {"ok": ents.async_get(ent.entity_id) is None, "read_back": "gone from Home Assistant's list", "change_id": change["id"]}
-    raise HomeAssistantError("op is rename, set_area, create_area or remove_entity")
+    raise HomeAssistantError("op is rename, set_area, create_area, remove_entity or rename_house")
 
 
 async def _record(hass: HomeAssistant, store: Store, **row: Any) -> dict[str, Any]:
@@ -453,6 +465,8 @@ async def undo(hass: HomeAssistant, store: Store, change_id: str) -> dict[str, A
     elif op == "create_area":
         if areas.async_get_area(target):
             areas.async_delete(target)
+    elif op == "rename_house":
+        await hass.config.async_update(location_name=before)
     elif op == "remove_entity":
         e = ents.async_get_or_create(before["domain"], before["platform"], before["unique_id"],
                                      suggested_object_id=before["entity_id"].split(".", 1)[1], original_name=before.get("original_name"))
