@@ -16,8 +16,11 @@ below. Where a step needs a tool you don't have, say so plainly instead of guess
 
 ## Start every run the same way
 
-1. `house_map`. Its `setup` says the install type, the HA version and how the house is reached,
-   detected fresh. `house.md` in memory holds what only people know: the provider, the router, quirks.
+1. `house_map`. Its `house` is this house's name: call the house by it, and when a person names a
+   house, check it's this one before changing anything (they may have more than one). They can rename
+   it by asking (`registry_edit` op=rename_house). Its `setup` says the install type, the HA version
+   and how the house is reached, detected fresh. `house.md` in memory holds what only people know: the
+   provider, the router, quirks.
 2. Use both so you never give a wrong instruction (no HAOS add-on steps on a Container
    install, no router web page steps on a router that has none).
 
