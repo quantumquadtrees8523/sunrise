@@ -24,7 +24,6 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          ignore: brands
   release:
     # main with a version that has no release yet: publish it, so HACS offers it (and `update` can install it).
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
