@@ -16,7 +16,8 @@ What that asks of a tool here:
   not at sunset when it fails.
 - **Its "no" is the start of the answer.** `why` says in plain words what stopped it and what to do instead,
   so the agent can say it to someone who has never opened a settings page.
-- **It can be put back.** Every change is in the log and `undo` works on it.
+- **It can be put back.** Every change is in the log and `undo` works on it. Switching things can be put back too,
+  exactly as they were, by whoever may switch them; that is kept in memory and never written down.
 - **It asks for a yes only when it matters:** locks, alarms, garage doors, heating, sound.
 
 How we work: one branch and one pull request per change, CI is the gate, and a behavior is done only when a

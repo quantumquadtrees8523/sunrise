@@ -540,3 +540,87 @@ async def test_a_routine_that_asks_a_tv_what_it_cannot_do_is_caught_before_it_is
     hass.states.async_set(tv, "off", {"supported_features": int(Can.TURN_ON | Can.TURN_OFF)})
     assert "cannot" not in (await call(hass, "routine", {"op": "check", "config": config})).data
     assert (await call(hass, "routine", {"op": "save", "config": config, "confirmed": True})).data["saved"] is True
+
+
+WARM = {"brightness": 181, "color_mode": "color_temp", "color_temp_kelvin": 2700, "supported_color_modes": ["color_temp"]}
+
+
+async def _warm_lamp(hass: HomeAssistant) -> list[ServiceCall]:
+    """A lamp on at 71% and warm, which forgets its level when it's off, as real ones do."""
+    seen: list[ServiceCall] = []
+
+    async def handle(call: ServiceCall) -> None:
+        seen.append(call)
+        ids = call.data["entity_id"]
+        for eid in [ids] if isinstance(ids, str) else ids:
+            if call.service == "turn_off":
+                hass.states.async_set(eid, "off", {"friendly_name": "Lamp"})
+            else:
+                given = {k: call.data[k] for k in ("brightness", "color_temp_kelvin") if k in call.data}
+                if "brightness_pct" in call.data:
+                    given["brightness"] = round(call.data["brightness_pct"] * 255 / 100)
+                hass.states.async_set(eid, "on", WARM | {"friendly_name": "Lamp", "brightness": 255} | given)
+
+    hass.services.async_register("light", "turn_on", handle)
+    hass.services.async_register("light", "turn_off", handle)
+    for eid in ("light.den_lamp", "light.kitchen_island_1"):
+        hass.states.async_set(eid, "on", WARM | {"friendly_name": "Lamp"})
+    return seen
+
+
+@pytest.mark.parametrize("by", ["id", "last"])
+async def test_undo_puts_a_light_back_exactly_as_it_was(hass: HomeAssistant, house, by: str) -> None:
+    """In a test on 2026-12-23 "undo that" brought lights back at full instead of 71%."""
+    await _warm_lamp(hass)
+    off = await call(hass, "act", {"action": "light.turn_off", "entity_ids": ["light.den_lamp", "light.kitchen_island_1"]})
+    assert hass.states.get("light.den_lamp").state == "off" and off.data["change_id"].startswith("act-")
+    back = await call(hass, "undo", {"change_id": off.data["change_id"] if by == "id" else "last"})
+    assert back.data["ok"] and [r["brightness_pct"] for r in back.data["results"]] == [71, 71]
+    now = hass.states.get("light.den_lamp")
+    assert (now.state, now.attributes["brightness"], now.attributes["color_temp_kelvin"]) == ("on", 181, 2700)
+    again = await call(hass, "undo", {"change_id": off.data["change_id"]})
+    assert again.data["changed"] is False
+    assert (await call(hass, "undo", {"change_id": "last"})).error  # there's nothing before it
+
+
+async def test_undo_last_takes_back_one_step_at_a_time_and_only_from_just_now(hass: HomeAssistant, house, freezer) -> None:
+    await _warm_lamp(hass)
+    await call(hass, "act", {"action": "light.turn_on", "entity_ids": ["light.den_lamp"], "data": {"brightness_pct": 20}})
+    await call(hass, "act", {"action": "light.turn_off", "entity_ids": ["light.den_lamp"]})
+    await call(hass, "undo", {"change_id": "last"})
+    assert hass.states.get("light.den_lamp").attributes["brightness"] == 51
+    freezer.tick(3700)
+    assert (await call(hass, "undo", {"change_id": "last"})).error  # that was more than an hour ago
+    assert hass.states.get("light.den_lamp").attributes["brightness"] == 51
+
+
+async def test_a_lock_is_never_put_back_by_undo(hass: HomeAssistant, house) -> None:
+    hass.states.async_set("lock.front_door", "unlocked", {"friendly_name": "Front door"})
+    async_expose_entity(hass, "conversation", "lock.front_door", True)
+    calls = async_mock_service(hass, "lock", "lock")
+    done = await call(hass, "act", {"action": "lock.lock", "entity_ids": ["lock.front_door"], "confirmed": True})
+    assert len(calls) == 1 and "change_id" not in done.data
+    assert (await call(hass, "undo", {"change_id": "last"})).error
+
+
+async def test_who_may_switch_a_light_may_put_it_back_and_nothing_more(hass: HomeAssistant, house) -> None:
+    from pytest_homeassistant_custom_component.common import MockUser
+
+    from .conftest import SPEAKER
+
+    await _warm_lamp(hass)
+    async_expose_entity(hass, "conversation", "light.den_lamp", True)
+    member = MockUser(groups=[await hass.auth.async_get_group("system-users")]).add_to_hass(hass)
+    renamed = await call(hass, "registry_edit", {"op": "rename", "target": "light.den_lamp", "value": "Reading lamp"})
+    for who in (member.id, SPEAKER):
+        await call(hass, "act", {"action": "light.turn_off", "entity_ids": ["light.den_lamp"]}, user_id=who)
+        back = await call(hass, "undo", {"change_id": "last"}, user_id=who)
+        assert back.data.get("ok"), back.data
+        assert hass.states.get("light.den_lamp").attributes["brightness"] == 181
+        assert "administrator" in (await call(hass, "undo", {"change_id": renamed.data["change_id"]}, user_id=who)).data["error"]
+
+
+async def test_who_switched_what_is_never_written_down(hass: HomeAssistant, house) -> None:
+    await _warm_lamp(hass)
+    await call(hass, "act", {"action": "light.turn_off", "entity_ids": ["light.den_lamp"]})
+    assert not [c for c in (await call(hass, "changes")).data["changes"] if "act" in str(c)]

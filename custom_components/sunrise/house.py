@@ -10,7 +10,8 @@ import asyncio
 import difflib
 import re
 import time
-from collections import Counter, defaultdict
+import uuid
+from collections import Counter, defaultdict, deque
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
@@ -22,6 +23,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import floor_registry as fr
+from homeassistant.helpers.state import async_reproduce_state
 from homeassistant.util import dt as dt_util
 
 from .access import device_seen, seen
@@ -156,9 +158,75 @@ def guarded(hass: HomeAssistant, entity_id: str) -> bool:
     return domain == "cover" and bool(st and st.attributes.get("device_class") in GUARDED_DEVICE_CLASSES)
 
 
+# What `undo` can put back exactly as it was. Never a lock, alarm, garage door or gate (guarded): moving one of those
+# back is a new decision. Nor music: Home Assistant knows what was playing, not where to go on with it.
+PUT_BACK = frozenset({"light", "switch", "fan", "cover", "input_boolean", "input_number", "input_select", "number", "select", "humidifier", "climate"})
+ACT_ID = "act-"
+LATE = "the call didn't finish in time"
+LAST = "last"
+LAST_S = 3600  # "undo that" means something from just now
+
+
+class Acts:
+    """How things were before each of the latest actions, so that "undo that" puts a light back at 71% and warm, not
+    just on. In memory only: who switched what at home isn't worth writing down, and nobody undoes last week's lights."""
+
+    def __init__(self) -> None:
+        self.rows: deque[dict[str, Any]] = deque(maxlen=30)
+
+    def keep(self, action: str, before: list[State]) -> str:
+        row = {"id": f"{ACT_ID}{uuid.uuid4().hex[:8]}", "at": time.time(), "action": action, "before": before, "undone": False}
+        self.rows.append(row)
+        return row["id"]
+
+    def find(self, change_id: str) -> dict[str, Any] | None:
+        if change_id == LAST:
+            return next((r for r in reversed(self.rows) if not r["undone"] and time.time() - r["at"] < LAST_S), None)
+        return next((r for r in self.rows if r["id"] == change_id), None)
+
+
+def is_act(change_id: str) -> bool:
+    """Whether a change was only switching things: whoever may switch them may also put them back."""
+    return change_id == LAST or change_id.startswith(ACT_ID)
+
+
+async def undo_act(hass: HomeAssistant, acts: Acts, change_id: str, *, context: Context | None, cutoff: float = ACT_CUTOFF_S,
+                   allowed: Callable[[str], bool] | None = None, permitted: Callable[[str], bool] | None = None) -> dict[str, Any]:
+    """Put what one action changed back as it was: on or off, brightness, color, position. Then read each back."""
+    if (row := acts.find(change_id)) is None:
+        raise HomeAssistantError("nothing was switched in the last hour that can be put back" if change_id == LAST else
+                                 f"no action {change_id!r} any more: they're kept until Home Assistant restarts, the latest 30")
+    if row["undone"]:
+        return {"ok": True, "changed": False, "note": "already undone"}
+    was = [st for st in row["before"] if hass.states.get(st.entity_id) and (allowed is None or allowed(st.entity_id))
+           and (permitted is None or permitted(st.entity_id))]
+    if not was:
+        raise HomeAssistantError("none of those things may be switched by this person any more; nothing was done")
+
+    def back(st: State) -> bool:
+        now = hass.states.get(st.entity_id)
+        level, want = now.attributes.get("brightness"), st.attributes.get("brightness")
+        return now.state == st.state and (want is None or (level is not None and abs(level - want) <= 8))
+
+    start = time.monotonic()
+    try:
+        async with asyncio.timeout(cutoff):
+            await async_reproduce_state(hass, was, context=context)
+    except TimeoutError:
+        pass
+    while not all(back(st) for st in was) and time.monotonic() - start < cutoff:
+        await asyncio.sleep(0.2)
+    rows = [{"id": st.entity_id, "name": _name(hass, st.entity_id), "result": "CHECKED" if back(st) else "NOT CONFIRMED", "now": hass.states.get(st.entity_id).state,
+             **({"brightness_pct": round(level * 100 / 255)} if isinstance(level := hass.states.get(st.entity_id).attributes.get("brightness"), int | float) else {})}
+            for st in was]
+    row["undone"] = all(r["result"] == "CHECKED" for r in rows)
+    return {"ok": row["undone"], "undone": row["action"], "results": rows, "say": "CHECKED may be called back as it was; anything else may not."}
+
+
 async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dict[str, Any] | None, *,
               context: Context | None, confirmed: bool = False, cutoff: float = ACT_CUTOFF_S,
-              allowed: Callable[[str], bool] | None = None, permitted: Callable[[str], bool] | None = None) -> dict[str, Any]:
+              allowed: Callable[[str], bool] | None = None, permitted: Callable[[str], bool] | None = None,
+              acts: Acts | None = None) -> dict[str, Any]:
     """Perform one action on some things, then read each back: CHECKED, NOT CONFIRMED or UNREACHABLE.
     `allowed` is the exposure check (access.py): a thing it says no to is NOT EXPOSED and isn't tried.
     `permitted` is Home Assistant's own permission for the person asking to control it (access.controls):
@@ -207,11 +275,11 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
                       "why": f"Home Assistant lets only an administrator run {action}"} for eid in todo]
             todo = []
         except TimeoutError:
-            error = "the call didn't finish in time"
+            error = LATE
         except (HomeAssistantError, ValueError) as exc:
             error = str(exc)[:200]
         checks = {eid: _expect(eid.split(".", 1)[0], service, data, before[eid]) for eid in todo}
-        pending = set(todo) if error is None or error == "the call didn't finish in time" else set()
+        pending = set(todo) if error is None or error == LATE else set()
 
         def landed(eid: str) -> bool:
             now, was = hass.states.get(eid), before[eid]
@@ -239,8 +307,14 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
                 row["error"] = error
             rows.append(row)
     words = Counter(r["result"] for r in rows)
-    return {"results": rows, "summary": ", ".join(f"{n} {k}" for k, n in words.items()),
-            "say": "Report each result exactly: CHECKED may be called done; anything else may not."}
+    out = {"results": rows, "summary": ", ".join(f"{n} {k}" for k, n in words.items()),
+           "say": "Report each result exactly: CHECKED may be called done; anything else may not."}
+    same = {eid for eid in todo if (now := hass.states.get(eid)) and (now.state, now.attributes) == (before[eid].state, before[eid].attributes)}
+    changed = [before[eid] for eid in todo if eid.split(".", 1)[0] in PUT_BACK and not guarded(hass, eid)
+               and (error is None or error == LATE) and (eid not in same or not landed(eid))]  # one that's slow may still change
+    if acts is not None and changed:
+        out |= {"change_id": acts.keep(action, changed), "undo": "undo with this change_id puts them back exactly as they were"}
+    return out
 
 
 # --- audit --------------------------------------------------------------------------------------
