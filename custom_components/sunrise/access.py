@@ -9,7 +9,11 @@ Who is asking, in Home Assistant's own terms (`role`):
   remove the ones they made (routines.theirs). They may write memory files that are theirs or
   the household's (house.md, log.md, playbooks/...), never another person's (owner.md, reply-style.md,
   `*-<their first name>.md`, `people/<first name>/...`). Everything else needs an administrator.
-- guest: a signed-in account Home Assistant lets only read (a read-only user), or one it doesn't know. It
+- guest: a member whose account is on the list of people here for a stay (guests.py). They use the house as a
+  member does (owner, 2026-12-24: "guest only has read and use", "guests can unlock"): switch what's exposed, a
+  lock too, after the same yes as anyone. They make routines of their own, which go when their account does. They
+  don't read or write the household's notes, or see how the house is used.
+- viewer: a signed-in account Home Assistant lets only read (a read-only user), or one it doesn't know. It
   can look at what's exposed and read the skills; `act` asks Home Assistant, which lets it switch nothing.
 - speaker: nobody signed in (a voice satellite, or one of Home Assistant's own unattended runs). It acts
   for the household: switches what's exposed, reads, keeps notes, and never changes the setup (`Spec.setup`).
@@ -25,7 +29,7 @@ The rules for everyone:
 - House rules (rules.py): what an administrator said only administrators may do is refused to everyone else.
 - Reading: by default an administrator's and a speaker's read tools also see things that aren't exposed,
   so diagnosis can say why something dropped off. The owner can turn that off in Sunrise's options
-  (CONF_READ_UNEXPOSED). A member or guest always sees only what's exposed.
+  (CONF_READ_UNEXPOSED). A member, guest or viewer always sees only what's exposed.
 
 Sunrise's own checks (a yes for locks, alarms and garage doors; admin-only for the setup) only ever add
 to these. Nothing here changes what is exposed or who may do what: that stays the owner's, in Home
@@ -44,11 +48,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import llm
+from homeassistant.util.hass_dict import HassKey
 
 DEFAULT_ASSISTANT = "conversation"  # what the MCP Server and Assist itself pass
 
-ADMIN, MEMBER, GUEST, SPEAKER = "admin", "member", "guest", "speaker"
-_RANK = {GUEST: 0, MEMBER: 1, ADMIN: 2}
+ADMIN, MEMBER, GUEST, VIEWER, SPEAKER = "admin", "member", "guest", "viewer", "speaker"
+_RANK = {VIEWER: 0, GUEST: 1, MEMBER: 2, ADMIN: 3}
+GUESTS: HassKey[set[str]] = HassKey("sunrise_guests")  # the user ids of guests (guests.py keeps it)
 # The owner's own memory files, by the skills' naming (learn-the-house, match-my-style).
 OWNER_FILES = ("owner.md", "reply-style.md")
 
@@ -100,19 +106,21 @@ async def _user(hass: HomeAssistant, ctx: llm.LLMContext):
 
 
 async def role(hass: HomeAssistant, ctx: llm.LLMContext) -> str:
-    """admin, member, guest or speaker (the module's docstring says what each may do)."""
+    """admin, member, guest, viewer or speaker (the module's docstring says what each may do)."""
     if speaker(ctx):
         return SPEAKER
     user = await _user(hass, ctx)
     if user is None or not user.is_active:
-        return GUEST
+        return VIEWER
     if user.is_admin:
         return ADMIN
-    return MEMBER if user.permissions.access_all_entities(POLICY_CONTROL) else GUEST
+    if not user.permissions.access_all_entities(POLICY_CONTROL):
+        return VIEWER
+    return GUEST if user.id in hass.data.get(GUESTS, ()) else MEMBER
 
 
 def may(who: str, needs: str) -> bool:
-    """Whether a signed-in admin, member or guest may make a call that needs `needs`."""
+    """Whether a signed-in admin, member, guest or viewer may make a call that needs `needs`."""
     return _RANK.get(who, -1) >= _RANK[needs]
 
 

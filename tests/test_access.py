@@ -116,7 +116,7 @@ async def test_the_speakers_room_is_what_the_lights_means(hass: HomeAssistant, h
     assert "asking_from" not in (await call(hass, "house_map")).data
 
 
-# --- who is asking: an administrator, a member, a guest, or nobody signed in ----------------------
+# --- who is asking: an administrator, a member, a viewer, or nobody signed in ---------------------
 
 async def _household(hass: HomeAssistant):
     """Alex owns the house (an administrator); Robin is a member: signed in, not an administrator."""
@@ -237,7 +237,7 @@ async def test_a_member_keeps_her_own_notes_and_the_households_never_anothers(ha
     assert "Owner" in (await call(hass, "memory_read", {"name": "owner.md"}, user_id=robin.id)).data["text"]
 
 
-async def test_a_guest_or_an_unknown_account_looks_at_what_is_exposed_and_changes_nothing(
+async def test_a_read_only_or_an_unknown_account_looks_at_what_is_exposed_and_changes_nothing(
         hass: HomeAssistant, house, hass_read_only_user) -> None:
     done = _switches(hass)
     async_expose_entity(hass, "conversation", "switch.garage_plug", False)

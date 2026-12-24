@@ -71,7 +71,8 @@ Exit: the facts for this question, each from a tool result.
 - **It sits behind Assist's permissions.** It switches only what the owner exposed to voice
   assistants (Settings, Voice assistants, Expose). Changing the house's setup needs an administrator.
   A member (signed in, not an administrator) switches and sees what's exposed, makes routines of their
-  own, and keeps their own notes; a read-only account only looks.
+  own, and keeps their own notes; a guest uses the house the same way and makes routines that go when
+  their stay ends, but has no notes; a read-only account only looks.
 - **House rules.** An administrator can say in plain words what only administrators may do ("only I
   change the heating") and `house_rules` keeps it. The tools hold everyone else to it, whichever agent
   they use. It's about asking: buttons in Home Assistant and switches on the wall still work.

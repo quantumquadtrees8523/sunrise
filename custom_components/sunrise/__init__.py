@@ -13,15 +13,18 @@ from pathlib import Path
 
 from datetime import timedelta
 
+from homeassistant.auth import EVENT_USER_REMOVED
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import llm
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 
 from .api import SunriseAPI, Runtime
 from .const import DATA_FOLDER, SHIPPED_SKILLS, VERSION
+from .guests import Guests, shared
 from .hand import Hand
 from .house import USAGE_DOMAINS, UsageTally
 from .listening import Heard, hears
@@ -40,8 +43,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
         await hass.async_add_executor_job(store.install_shipped, Path(__file__).parent / SHIPPED_SKILLS, VERSION)
     except BehaviorError as exc:  # no git program on this machine (a hand-made install): say so plainly
         raise ConfigEntryError(str(exc)) from exc
-    rt = Runtime(store=store, options=dict(entry.options), rules=Rules(hass, store))
+    rt = Runtime(store=store, options=dict(entry.options), rules=Rules(hass, store), guests=Guests(hass, store))
     await hass.async_add_executor_job(rt.rules.load)
+    await hass.async_add_executor_job(rt.guests.load)
+    shared(hass, rt.guests)
     entry.runtime_data = rt
     entry.async_on_unload(llm.async_register_api(hass, SunriseAPI(hass, rt)))
 
@@ -80,6 +85,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
 
     entry.async_on_unload(hass.bus.async_listen(EVENT_STATE_CHANGED, counted))
     entry.async_on_unload(hass.bus.async_listen("automation_triggered", hand.triggered))
+
+    async def guest_gone(_=None) -> None:
+        await rt.guests.tidy()
+
+    entry.async_on_unload(hass.bus.async_listen(EVENT_USER_REMOVED, guest_gone))
+    entry.async_on_unload(async_at_started(hass, guest_gone))  # whoever left while the box was off
+
     async def save(_now) -> None:
         await hass.async_add_executor_job(tally.save)
         await hass.async_add_executor_job(heard.save)
