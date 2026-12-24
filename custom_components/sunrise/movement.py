@@ -102,7 +102,6 @@ def _logit(p: float) -> float:
 
 @dataclass
 class Movement:
-    on_drop: Any = None  # called with each trip the ring lets go of, as `told` gives it
     names: list[str] = field(default_factory=list)
     rooms: dict[int, Room] = field(default_factory=dict)
     weights: list[float] = field(default_factory=lambda: list(START))
@@ -300,14 +299,6 @@ class Movement:
 
     def _dropped(self, trip: tuple[int, ...]) -> None:
         self._count(trip, -1)
-        if self.on_drop:
-            self.on_drop(self.told(trip))
-
-    def told(self, trip: tuple[int, ...]) -> dict[str, Any]:
-        def name(i: int) -> str | None:
-            return self.names[i] if i < len(self.names) else None
-
-        return {"at": trip[0], "came_from": name(trip[1]), "through": name(trip[2]), "to": name(trip[3]), "stayed_s": trip[4], "part": trip[5]}
 
     def _likely(self, a: int, b: int) -> bool:
         """Whether people go straight between these two rooms here. Until there's enough to say, yes."""

@@ -249,7 +249,7 @@ async def test_turned_off_halfway_nothing_is_left_dimmed(hass: HomeAssistant, cl
     assert hass.states.get("light.den_lamp").attributes["brightness"] == 180
 
 
-async def test_it_remembers_over_a_restart_and_offers_what_falls_out_to_the_cloud(hass: HomeAssistant, clock, monkeypatch) -> None:
+async def test_it_remembers_over_a_restart_and_what_falls_out_is_never_handed_to_the_cloud(hass: HomeAssistant, clock, monkeypatch) -> None:
     home = await Home(hass, clock).build()
     await home.lived_in()
     for _ in range(3):
@@ -264,10 +264,10 @@ async def test_it_remembers_over_a_restart_and_offers_what_falls_out_to_the_clou
     again = home.entry.runtime_data.follow
     assert again is not home.follow and list(again.model.trips) == trips and again.looks == looks
     offered = []
-    monkeypatch.setattr(cloud, "forward", lambda options, kind, trip: offered.append((kind, trip)))
+    monkeypatch.setattr(cloud, "forward", lambda *a: offered.append(a))
     for i in range(M.TRIPS):
         again.model.trips.add(i, M.NOWHERE, 0, 1, 5, 0)
-    assert len(offered) == again.dropped == len(trips) and offered[0][0] == "trip" and offered[0][1]["to"] in home.follow.model.names
+    assert offered == [] and len(again.model.trips) == M.TRIPS and trips[0] not in list(again.model.trips)
     path = Path(home.entry.runtime_data.store.root) / "movement.ring"
     await again.save()
     assert path.stat().st_size == again.model.trips.size

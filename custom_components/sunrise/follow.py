@@ -13,7 +13,7 @@ What it will and won't do:
 - Before a light goes off it dims, and any movement brings it back. A sensor that stops answering turns nothing off.
 
 Where people walk never leaves this machine. The newest trips are kept in one file that never grows (`ring.py`); the
-ones that fall out are offered to the opt-in cloud (`cloud.py`), which nothing implements yet, so today they're gone."""
+ones that fall out are gone, and are never handed to `cloud.py` (owner, 2026-12-24: "keep trips on the box")."""
 
 from __future__ import annotations
 
@@ -31,7 +31,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from . import cloud
 from .access import DEFAULT_ASSISTANT, GUESTS, exposed
 from .const import CONF_FOLLOW, FOLLOW_DEFAULT
 from .hand import LIGHT_KEPT, Hand, _trim
@@ -74,11 +73,10 @@ def _dims(st: State) -> bool:
 class Follow:
     def __init__(self, hass: HomeAssistant, store: Store, hand: Hand, rules: Rules, options: Callable[[], dict[str, Any]]) -> None:
         self.hass, self.store, self.hand, self.rules, self.options = hass, store, hand, rules, options
-        self.model = Movement(on_drop=self._dropped)
+        self.model = Movement()
         self.areas: dict[str, Area] = {}
         self.looks: dict[str, dict[str, dict[str, Any]]] = {}  # room → the lights people had on there, and how
         self.dark: dict[str, float] = {}  # rooms someone switched off while in them, and when
-        self.dropped = 0  # trips that fell out of the ring since the start
         self._sensor: dict[str, str] = {}  # sensor → room
         self._light: dict[str, str] = {}
         self._before: dict[str, dict[str, dict[str, Any]]] = {}  # rooms dimmed now, and how they were
@@ -309,11 +307,7 @@ class Follow:
         except Exception:  # noqa: BLE001  (a light that can't be reached: the others still go on)
             pass
 
-    # --- what falls out, and what to say about it ---------------------------------------------------
-
-    def _dropped(self, trip: dict[str, Any]) -> None:
-        self.dropped += 1
-        cloud.forward(self.options(), "trip", trip)
+    # --- what to say about it -----------------------------------------------------------------------
 
     def told(self) -> dict[str, Any]:
         """For the agent: whether it's on, which rooms it can and can't look after, and how well it guesses."""

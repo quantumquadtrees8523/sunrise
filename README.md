@@ -387,8 +387,8 @@ Everything above works on the home network alone. If you also want the model loc
 
 There's one marked seam for a future paid tier (background and proactive work, remote access
 through a relay): `custom_components/sunrise/cloud.py`. It's off by default, nothing turns
-it on in this version, and it never connects. A test checks that. The trips that fall out of the full
-buffer are offered to it, which today means they're gone.
+it on in this version, and it never connects. A test checks that. Where people
+walk is never offered to it: trips stay on the machine, and the oldest are simply let go.
 
 ## Develop
 
