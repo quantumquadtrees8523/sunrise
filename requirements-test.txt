@@ -6,3 +6,6 @@ anyio==4.14.2
 gazetteer-matcher==1.1.0  # conversation's (llm tool calls import it)
 hassil==3.12.1  # conversation's (llm tool calls import it)
 home-assistant-intents==2026.10.6  # conversation's (llm tool calls import it)
+# The version Home Assistant 2026.11.3 ships. Newer ones dropped something its test helpers patch, which
+# breaks every test (seen 2026-12-23). Raise it together with pytest-homeassistant-custom-component.
+habluetooth==7.1.2
