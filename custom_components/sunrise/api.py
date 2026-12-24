@@ -483,7 +483,8 @@ class SkillTool(llm.Tool):
                 result, error = {"error": str(exc).strip("'\"")}, True
         if isinstance(result, dict) and result.get("error") and not error:
             error = False  # a worded refusal the model should read, not a failed call
-        self.rt.calls.append({"ts": started, "tool": self.name, "args": args, "error": error, "result": _summary(result)})
+        self.rt.calls.append({"ts": started, "tool": self.name, "args": args, "error": error, "result": _summary(result),
+                              "ms": round((time.time() - started) * 1000)})
         return llm.ToolResult(data=json.loads(json.dumps(result, default=str)), error=error)
 
 
