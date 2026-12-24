@@ -99,6 +99,8 @@ async def house_map(hass: HomeAssistant, room: str | None = None, everything: bo
         if area and area.floor_id and (floor := floors.async_get_floor(area.floor_id)):
             r["floor"] = floor.name
         thing = {"id": st.entity_id, "name": _name(hass, st.entity_id, ent), "state": st.state}
+        if st.state == "on" and isinstance(level := st.attributes.get("brightness"), int | float):
+            thing["brightness_pct"] = round(level * 100 / 255)
         if dev:
             r["devices"].setdefault(dev.id, {"device": dev.name_by_user or dev.name or dev.id, "things": []})["things"].append(thing)
         else:

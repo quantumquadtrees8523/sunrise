@@ -97,14 +97,48 @@ def brings_together(hass: HomeAssistant, config: dict[str, Any]) -> int:
     return count + walk(config)
 
 
+def _cannot(hass: HomeAssistant, actions: Any) -> list[dict[str, str]]:
+    """Players and TVs a routine would switch on or off that say they can't be. Home Assistant saves such a
+    routine happily and it fails the first time it runs (a TV nobody can wake from standby, 2026-12-23)."""
+    from homeassistant.components.media_player import MediaPlayerEntityFeature as Can  # noqa: PLC0415
+
+    needs = {"media_player.turn_on": (Can.TURN_ON, "the house can't switch it on"),
+             "media_player.turn_off": (Can.TURN_OFF, "the house can't switch it off")}
+    out: list[dict[str, str]] = []
+
+    def walk(v: Any) -> None:
+        if isinstance(v, dict):
+            action = v.get("action") or v.get("service")
+            if isinstance(action, str) and action in needs:
+                feature, why = needs[action]
+                for eid in _things(v):
+                    state = hass.states.get(eid)
+                    if state and state.state != "unavailable" and not int(state.attributes.get("supported_features") or 0) & feature:
+                        out.append({"id": eid, "action": action, "why": why})
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+
+    walk(actions)
+    return out
+
+
+CANNOT = ("it would fail when it runs: the things in cannot don't do what it asks. Tell the person and change it; "
+          "save it as it is only if they still want it (confirmed=true)")
+
+
 def check(hass: HomeAssistant, config: dict[str, Any]) -> dict[str, Any]:
-    """What a routine touches: things Home Assistant doesn't have, and things that need the person's yes."""
+    """What a routine touches: things Home Assistant doesn't have, things that can't do what it asks of them
+    (`cannot`, only there when there are some), and things that need the person's yes."""
     actions = config.get("actions") or config.get("action") or []
     missing = [{"id": e, "nearest": nearest(hass, e)} for e in _things(config) if hass.states.get(e) is None]
     acted = _things(actions)
     return {"missing": missing,
             "guarded": [e for e in acted if hass.states.get(e) is not None and (guarded(hass, e) or e.startswith("climate."))],
-            "makes_sound": any(e.startswith(SOUND) for e in acted)}
+            "makes_sound": any(e.startswith(SOUND) for e in acted),
+            **({"cannot": cannot} if (cannot := _cannot(hass, actions)) else {})}
 
 
 async def _reload(hass: HomeAssistant, rid: str) -> None:
@@ -200,6 +234,8 @@ async def _suggest(hass: HomeAssistant, store: Store, config: Any, allowed, live
         why = "it names things Home Assistant doesn't have"
     elif found["guarded"] or found["makes_sound"]:
         why = "a suggestion may never move a lock, alarm, garage door or heating, or make sound"
+    elif found.get("cannot"):
+        why = "it asks something of a device that device can't do"
     elif hidden:
         why = "it switches things the owner hasn't exposed to voice assistants"
     elif not acted:
@@ -295,6 +331,8 @@ async def routine(hass: HomeAssistant, store: Store, a: dict[str, Any], allowed=
         if op == "check" or found["missing"]:
             return {"ok": not found["missing"], "valid": True, "saved": False, **found,
                     **({"why": "it names things Home Assistant doesn't have; nothing was saved"} if found["missing"] else {})}
+        if found.get("cannot") and not a.get("confirmed"):
+            return {"ok": False, "valid": True, "saved": False, **found, "why": CANNOT}
         if (found["guarded"] or found["makes_sound"]) and not a.get("confirmed"):
             return {"ok": False, "valid": True, "saved": False, **found,
                     "why": "it moves a lock, alarm, garage door or heating, or makes sound; save it only after the person "

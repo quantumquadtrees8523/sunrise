@@ -1,0 +1,23 @@
+# Agent notes
+
+This is Sunrise: the tools and skills an agent uses to run a house through Home Assistant.
+
+**Quality is the first requirement.** Before you design, write or review anything a household sees, hears or
+waits for, read
+[PRINCIPLES.md](https://github.com/quantumquadtrees8523/console-integration/blob/main/PRINCIPLES.md) in
+`console-integration`. It holds for every Console repo: how we treat people (from Four Seasons), how things
+look and work (from Apple), and the checklist to pass before calling something done.
+
+What that asks of a tool here:
+
+- **It does the step, then checks it happened.** A tool reads the house back and reports what is true, never
+  what it hoped for.
+- **It catches a mistake before the household does.** `routine` says a routine can't work before saving it,
+  not at sunset when it fails.
+- **Its "no" is the start of the answer.** `why` says in plain words what stopped it and what to do instead,
+  so the agent can say it to someone who has never opened a settings page.
+- **It can be put back.** Every change is in the log and `undo` works on it.
+- **It asks for a yes only when it matters:** locks, alarms, garage doors, heating, sound.
+
+How we work: one branch and one pull request per change, CI is the gate, and a behavior is done only when a
+test proves it. Raise `version` in `custom_components/sunrise/manifest.json` to release.

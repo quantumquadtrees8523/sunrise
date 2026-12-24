@@ -504,3 +504,38 @@ async def test_a_suggestion_never_moves_a_lock_makes_sound_or_reaches_what_isnt_
     assert "isn't a suggestion" in (await call(hass, "routine", {"op": "dismiss", "id": plain.data["id"]})).data["error"]
     assert hass.states.get(plain.data["entity_id"]) is not None
     assert (await call(hass, "routine", {"op": "delete", "id": plain.data["id"]})).data["ok"]
+
+
+def _by_id(data: dict) -> dict:
+    return {t["id"]: t for r in data["rooms"] for t in [*r["other"], *(t for d in r["devices"] for t in d["things"])]}
+
+
+async def test_the_house_map_says_how_bright_a_light_is(hass: HomeAssistant, house) -> None:
+    hass.states.async_set("light.den_lamp", "on", {"brightness": 64})
+    assert _by_id((await call(hass, "house_map")).data)["light.den_lamp"]["brightness_pct"] == 25
+    hass.states.async_set("light.den_lamp", "off", {"brightness": None})
+    assert "brightness_pct" not in _by_id((await call(hass, "house_map")).data)["light.den_lamp"]
+
+
+async def test_a_routine_that_asks_a_tv_what_it_cannot_do_is_caught_before_it_is_saved(hass: HomeAssistant, house) -> None:
+    from pathlib import Path
+
+    from homeassistant.components.media_player import MediaPlayerEntityFeature as Can
+    from homeassistant.setup import async_setup_component
+
+    Path(hass.config.path("configuration.yaml")).write_text("automation: !include automations.yaml\n", encoding="utf-8")
+    Path(hass.config.path("automations.yaml")).write_text("[]\n", encoding="utf-8")
+    assert await async_setup_component(hass, "automation", {"automation": []})
+    tv = "media_player.test_tv"
+    config = {"alias": "Music with the lamp", "triggers": [{"trigger": "state", "entity_id": "light.den_lamp", "to": "on"}],
+              "actions": [{"if": [{"condition": "state", "entity_id": tv, "state": "off"}],
+                           "then": [{"action": "media_player.turn_on", "target": {"entity_id": tv}}]}]}
+    hass.states.async_set(tv, "off", {"supported_features": int(Can.TURN_OFF | Can.PLAY_MEDIA)})
+    seen = (await call(hass, "routine", {"op": "check", "config": config})).data
+    assert seen["cannot"] == [{"id": tv, "action": "media_player.turn_on", "why": "the house can't switch it on"}]
+    refused = (await call(hass, "routine", {"op": "save", "config": config})).data
+    assert refused["saved"] is False and refused["ok"] is False and "fail when it runs" in refused["why"]
+    # A TV that can be woken is asked about only because it makes sound, as before.
+    hass.states.async_set(tv, "off", {"supported_features": int(Can.TURN_ON | Can.TURN_OFF)})
+    assert "cannot" not in (await call(hass, "routine", {"op": "check", "config": config})).data
+    assert (await call(hass, "routine", {"op": "save", "config": config, "confirmed": True})).data["saved"] is True
