@@ -42,6 +42,7 @@ class Runtime:
     heard: Any = None  # listening.Heard, set up in __init__
     hand: Any = None  # hand.Hand, set up in __init__
     watch: Any = None  # watch.Watch, set up in __init__
+    rules: Any = None  # rules.Rules, set up in __init__: what an administrator keeps for administrators
     memory_changed: Callable[[], None] | None = None  # tells sensor.sunrise_memory to read the files again
 
 
@@ -62,12 +63,17 @@ class Spec:
     # Changes the house's setup (not just switching a thing): only a signed-in administrator, never a voice speaker.
     # True for every call, or a test on the arguments for tools that also read (routine op=list, ...).
     setup: bool | Callable[[dict[str, Any]], bool] = False
+    # The setup changes a signed-in member may make too, for what is their own: the handler holds them to it.
+    own: Callable[[dict[str, Any]], bool] | None = None
 
     def changes_setup(self, args: dict[str, Any]) -> bool:
         return self.setup(args) if callable(self.setup) else self.setup
 
     def needs(self, args: dict[str, Any]) -> str:
-        """The least role (signed in) that may make this call; a setup change always needs an administrator."""
+        """The least role (signed in) that may make this call; a setup change needs an administrator, unless it's to
+        something of the person's own."""
+        if self.own and self.own(args):
+            return A.MEMBER
         if self.changes_setup(args):
             return A.ADMIN
         return self.who(args) if callable(self.who) else self.who
@@ -95,10 +101,20 @@ async def _house_map(hass, rt, a, ctx):
     return out
 
 
+async def _kept(hass, rt, ctx) -> Callable[..., str | None] | None:
+    """The house rules as they hold for whoever is asking. None for an administrator: they set them."""
+    return None if rt.rules is None or await A.role(hass, ctx) == A.ADMIN else rt.rules.why
+
+
+async def _house_rules(hass, rt, a, ctx):
+    who = None if A.speaker(ctx) else await hass.auth.async_get_user(ctx.context.user_id)
+    return await rt.rules.run(a, who.name if who else None)
+
+
 async def _act(hass, rt, a, ctx):
     return await H.act(hass, a["action"], list(a.get("entity_ids") or []), a.get("data") or {}, context=ctx.context,
                        confirmed=bool(a.get("confirmed")), allowed=partial(A.exposed, hass, ctx.assistant),
-                       permitted=await A.controls(hass, ctx), acts=rt.acts, **({"cutoff": rt.act_cutoff} if rt.act_cutoff else {}))
+                       permitted=await A.controls(hass, ctx), kept=await _kept(hass, rt, ctx), acts=rt.acts, **({"cutoff": rt.act_cutoff} if rt.act_cutoff else {}))
 
 
 async def _audit(hass, rt, a, ctx):
@@ -127,8 +143,8 @@ async def _discovered(hass, rt, a, ctx):
 async def _undo(hass, rt, a, ctx):
     if H.is_act(a["change_id"]):
         return await H.undo_act(hass, rt.acts, a["change_id"], context=ctx.context, allowed=partial(A.exposed, hass, ctx.assistant),
-                                permitted=await A.controls(hass, ctx), **({"cutoff": rt.act_cutoff} if rt.act_cutoff else {}))
-    return await H.undo(hass, rt.store, a["change_id"])
+                                permitted=await A.controls(hass, ctx), kept=await _kept(hass, rt, ctx), **({"cutoff": rt.act_cutoff} if rt.act_cutoff else {}))
+    return await H.undo(hass, rt.store, a["change_id"], rt.rules)
 
 
 async def _changes(hass, rt, a, ctx):
@@ -138,7 +154,12 @@ async def _changes(hass, rt, a, ctx):
 async def _routine(hass, rt, a, ctx):
     from . import routines  # noqa: PLC0415
 
-    return await routines.routine(hass, rt.store, a, allowed=partial(A.exposed, hass, ctx.assistant))
+    allowed = partial(A.exposed, hass, ctx.assistant)
+    if await A.role(hass, ctx) == A.MEMBER:
+        me = await hass.auth.async_get_user(ctx.context.user_id)
+        return await routines.theirs(hass, rt.store, a, person=me.id, name=me.name or "a member", allowed=allowed,
+                                     permitted=await A.controls(hass, ctx), rules=rt.rules)
+    return await routines.routine(hass, rt.store, a, allowed=allowed, kept=await _kept(hass, rt, ctx))
 
 
 async def _backup(hass, rt, a, ctx):
@@ -323,7 +344,8 @@ SPECS: list[Spec] = [
          "Use it to find the real thing before acting.", {_o("room", "only this room"): str,
                                                           _o("everything", "include hidden, config and diagnostic things"): bool}, READ, _house_map, who=A.GUEST),
     Spec("act", "Do something and check it", "Perform one Home Assistant action (e.g. light.turn_on) on things, then read each back: "
-         "CHECKED (it shows the change), NOT CONFIRMED (it didn't show in ~6 s) or UNREACHABLE (unavailable: not tried, don't retry). "
+         "CHECKED (it shows the change), NOT CONFIRMED (it didn't show in ~6 s), UNREACHABLE (unavailable: not tried, don't retry) or "
+         "ADMIN ONLY (a house rule: pass on what `why` says, and stop). "
          "Locks, alarms and garage doors need confirmed=true after the person said yes.",
          {_r("action", "domain.action, e.g. light.turn_off"): str, _o("entity_ids", "the things, from house_map"): [str],
           _o("data", "action data, e.g. {\"brightness_pct\": 40}"): dict, _o("confirmed", "the person said yes to this lock/alarm/garage action"): bool},
@@ -373,12 +395,27 @@ SPECS: list[Spec] = [
          "own); never anything guarded, audible or not exposed. op=keep turns a suggestion (by id) into an ordinary routine "
          "that runs on its trigger. op=dismiss removes a suggestion that's still off. With on=true op=suggest saves it running "
          "at once (same checks, same label): only when the owner has asked for suggestions to be live. It is a suggestion "
-         "until op=keep (the label comes off) or op=dismiss (it's removed). All undoable.",
+         "until op=keep (the label comes off) or op=dismiss (it's removed). All undoable. A member (not an administrator) "
+         "lists, saves, tries, changes and deletes the ones they made themselves, from things they may switch.",
          {_o("op", "list, get, check, save, try, delete, suggest, keep or dismiss"): str, _o("id", "the routine's id (omit to make a new one)"): str,
           _o("config", "the automation: alias, description, triggers, conditions, actions, mode"): dict,
           _o("confirmed", "the person said yes to exactly this, in this conversation"): bool,
           _o("on", "op=suggest only: true saves the suggestion switched on (live suggestions)"): bool}, CHANGES, _routine,
-         setup=lambda a: (a.get("op") or "list") not in ("list", "get", "check", "suggest", "dismiss")),
+         setup=lambda a: (a.get("op") or "list") not in ("list", "get", "check", "suggest", "dismiss"),
+         own=lambda a: (a.get("op") or "list") in ("list", "get", "check", "save", "try", "delete")),
+    Spec("house_rules", "What only administrators may do", "House rules: what an administrator keeps for administrators, in their own words. "
+         "They hold everyone else (members, guests, voice speakers) whatever agent they use. Use it, not a note, when an administrator says "
+         "something like \"only I change the heating\" or \"the office speaker is off limits\". op=list. op=add: words (exactly what they said) "
+         "and what it covers: things, or whole rooms and kinds (both together means that kind in that room), so new things are covered too. "
+         "anyone_may is what stays open to all (\"anyone can lock it\"). between is the hours it holds. routines=true stops members making "
+         "routines. Leave all of it out when nothing in the house could hold anyone to it: it's kept as words. Show the administrator what you "
+         "understood, and pass on `say`. op=remove needs id. Undoable.",
+         {_o("op", "list, add or remove"): str, _o("words", "add: what the administrator said, as they said it"): str,
+          _o("things", "add: entity ids it covers, from house_map"): [str], _o("rooms", "add: rooms it covers"): [str],
+          _o("kinds", "add: kinds of thing it covers, e.g. climate, lock, media_player"): [str],
+          _o("anyone_may", "add: actions everyone may still do, e.g. lock.lock"): [str], _o("between", "add: the hours it holds, e.g. 21:00-07:00"): str,
+          _o("routines", "add: true when members may not make routines"): bool, _o("id", "remove: the rule's id, from op=list"): str},
+         CHANGES, _house_rules, who=A.MEMBER, setup=lambda a: (a.get("op") or "list") != "list"),
     Spec("undo", "Undo a change", "Put back one change made by act, registry_edit, fix_device, routine or discovered, by its change_id. "
          "change_id=last: the last thing switched with act, exactly as it was (on or off, brightness, color). For \"undo that\" about lights "
          "and the like, use this rather than act.",
@@ -508,7 +545,7 @@ def _refusal(spec: Spec, args: dict[str, Any], who: str) -> str | None:
         return ("This Home Assistant account can only look, so I can't do that for it. An administrator can change "
                 "the account in Settings > People.")
     return (f"{spec.title}: that needs someone signed in to Home Assistant as an administrator. A member can switch "
-            "the things that are exposed to voice assistants, look at them, and keep their own notes.")
+            "the things that are exposed to voice assistants, look at them, make routines of their own, and keep their own notes.")
 
 
 RULES = """You look after this Home Assistant home with the Sunrise tools.
@@ -518,6 +555,7 @@ store a password); never lock, unlock, arm or open anything without the person's
 one step; every change undoable; unavailable means unreachable (diagnose, don't retry); suggest, never decide;
 stay on the home network; you switch only what the owner exposed to voice assistants: NOT EXPOSED means say where
 they change that (Settings > Voice assistants > Expose), never reach it another way (a routine, a script, another action).
+When an administrator says something is only theirs to do, keep it with house_rules, which the house holds everyone else to.
 Done means: the real outcome, read back (act says CHECKED); plain words; at most 3 numbered steps for a person;
 never a wrong instruction (house_map's setup says how this Home Assistant is installed; house.md says the rest);
 never claim success without read-back; no ids, addresses or jargon unless asked. Follow a skill (get_skill) when
@@ -539,9 +577,10 @@ follow the self-knowledge skill. Never guess your own limits."""
 # What the agent is told about who's asking, when it isn't an administrator or a speaker (access.py).
 WHO = {
     A.MEMBER: "\n\nThe person asking is a member of the household, not an administrator. For them you switch what's "
-              "exposed (act), look at it, and keep notes in memory: theirs or the household's, never another person's. "
-              "Setup changes (routines, names, rooms, devices, skills, checkpoints, undo, updates, diagnosis) need an "
-              "administrator: say so in one sentence and never try another way. Don't offer welcome.",
+              "exposed (act), look at it, keep notes in memory (theirs or the household's, never another person's), and make "
+              "routines of their own (routine: check, save, try, change, delete), which start running at once: say what it will do "
+              "and when, get their yes, then save. Other setup changes (names, rooms, devices, skills, checkpoints, undo, updates, "
+              "diagnosis, other people's routines) need an administrator: say so in one sentence and never try another way. Don't offer welcome.",
     A.GUEST: "\n\nThis Home Assistant account can only look: answer from what's exposed. You can't switch, change or "
              "remember anything for it.",
 }
@@ -567,6 +606,7 @@ class SunriseAPI(llm.API):
             pass
         here = A.asking_from(self.hass, llm_context)
         where = f"\n\nThe person is speaking from a device in {here}: \"the lights\" and the like mean that room's unless they say otherwise." if here else ""
-        where += WHO.get(await A.role(self.hass, llm_context), "")
+        who = await A.role(self.hass, llm_context)
+        where += WHO.get(who, "") + (self.rt.rules.told(who == A.ADMIN) if self.rt.rules else "")
         return llm.APIInstance(api=self, api_prompt=f"{RULES}{where}\n\nSkills (get_skill name=...):\n{index}\n\nMemory (memory_read name=...):\n{memory}",
                                llm_context=llm_context, tools=tools, custom_serializer=llm.selector_serializer)

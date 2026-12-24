@@ -138,9 +138,11 @@ Sunrise sits behind Home Assistant's own permissions and never changes them:
 - **Switching things:** `act` works only on what you've exposed to voice assistants (Settings → Voice
   assistants → Expose), the same list Assist follows, whoever is asking. Anything else comes back NOT
   EXPOSED, untried. Locks, alarms and garage doors also need the person's yes in the conversation.
-- **Changing the setup** (routines, names, rooms, device fixes, adding devices, undoing one
-  of those, checkpoints, updates, skills) needs someone signed in as an administrator. A voice speaker can't do it, and
-  Assist can't either.
+- **Changing the setup** (names, rooms, device fixes, adding devices, undoing one
+  of those, checkpoints, updates, skills, other people's routines) needs someone signed in as an administrator. A
+  voice speaker can't do it, and Assist can't either.
+- **House rules:** an administrator says in plain words what only administrators may do, and the house holds
+  everyone else to it (below).
 - **Looking:** by default an administrator's read tools can also see things that aren't exposed, read
   only, so diagnosis can say why something stopped working. To turn that off, go to Settings → Devices &
   services → Sunrise → Configure, and untick "Let Sunrise look at things that aren't exposed".
@@ -148,19 +150,41 @@ Sunrise sits behind Home Assistant's own permissions and never changes them:
   that room's lights.
 
 Who is asking decides the rest. A member gets what Home Assistant's own Assist would do for them, on
-what's exposed:
+what's exposed, and routines of their own:
 
 | Who | Can | Can't |
 |---|---|---|
 | **Administrator** (signed in) | everything above | |
-| **Member** (signed in, not an administrator, e.g. a housemate in Console's chat) | switch what's exposed, read it back and undo that; see what's exposed (even with the option above on); read the skills and memory; keep notes that are theirs or the household's (`house.md`, `log.md`, `reply-style-<their first name>.md`) | anything not exposed; another person's notes (`owner.md` and `reply-style.md` are the owner's, `…-<first name>.md` and `people/<first name>/` are that person's); the setup (routines, names, rooms, devices, skills, checkpoints, updates, undoing a change to it); diagnosis, the audit and the network check; an action Home Assistant keeps for administrators (restart, reload) |
+| **Member** (signed in, not an administrator, e.g. a housemate in Console's chat) | switch what's exposed, read it back and undo that; see what's exposed (even with the option above on); make routines, and see, change, try and remove the ones they made; read the skills and memory; keep notes that are theirs or the household's (`house.md`, `log.md`, `reply-style-<their first name>.md`) | anything not exposed; another person's notes (`owner.md` and `reply-style.md` are the owner's, `…-<first name>.md` and `people/<first name>/` are that person's); other people's routines, or one with a lock, alarm or garage door; the setup (names, rooms, devices, skills, checkpoints, updates, undoing a change to it); diagnosis, the audit and the network check; an action Home Assistant keeps for administrators (restart, reload) |
 | **Read-only account**, or one Home Assistant doesn't know | see what's exposed, read the skills | switch anything (Home Assistant lets it control nothing), remember anything |
 | **Nobody signed in** (a voice speaker, Home Assistant's own unattended runs) | switch what's exposed, read, keep notes, suggest a routine | change the setup |
 
 In tool terms, a member may call `act`, `house_map`, `usage`, `list_skills`, `get_skill`, `memory_list`,
-`memory_read`, `memory_write`, `memory_delete`, `behavior_log` and `log_run` op=record. Every other tool
-needs an administrator. A member's `act` also goes through Home Assistant's own permission check on
+`memory_read`, `memory_write`, `memory_delete`, `behavior_log`, `log_run` op=record, `house_rules` op=list, and
+`routine` for the ones they made. Every other tool needs an administrator. A member's `act` also goes through Home Assistant's own permission check on
 their account, as Assist's calls do.
+
+**House rules.** Tell your agent what is only yours to do, the way you'd tell a person:
+
+> Only I change the heating. Nobody but me unlocks the front door, but anyone can lock it. After nine the
+> TV is off limits.
+
+`house_rules` keeps your words and what they cover: things, whole rooms, or kinds of thing (so a speaker you
+add to the office next month is covered too), what anyone may still do, and the hours. From then on `act`,
+`undo` and members' routines refuse it to everyone who isn't an administrator, in code, whatever agent they
+use and whatever they tell it. That includes a scene, script or group with the thing inside it. The agent is
+told your words too, so it can say no in them. Things to know:
+
+- Every administrator is exempt, not only the one who said it.
+- A voice speaker can't tell who is talking, so it's held like everyone else.
+- It's about asking. Buttons in Home Assistant's own screens and switches on the wall still work.
+- A rule about something the house can't check ("don't tell the kids about the presents") is kept as words:
+  the agents go by it, and nothing enforces it. You're told when a rule is that kind.
+- A member's routine that already uses the thing keeps running. You're told which, so you can decide.
+
+**Members' routines.** A member can ask for a routine and it starts running at once, with "Made by" and their
+name in its description and in `changes`. It can only be made of things they could switch by asking, named one
+by one, and never a lock, alarm or garage door. "Only I make routines here" turns this off.
 
 Ticking Sunrise for a voice assistant never lets it do anything Assist couldn't already do.
 

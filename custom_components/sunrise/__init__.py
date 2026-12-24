@@ -25,6 +25,7 @@ from .const import DATA_FOLDER, SHIPPED_SKILLS, VERSION
 from .hand import Hand
 from .house import USAGE_DOMAINS, UsageTally
 from .listening import Heard, hears
+from .rules import Rules
 from .store import BehaviorError, Store
 from .watch import Watch
 
@@ -39,7 +40,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
         await hass.async_add_executor_job(store.install_shipped, Path(__file__).parent / SHIPPED_SKILLS, VERSION)
     except BehaviorError as exc:  # no git program on this machine (a hand-made install): say so plainly
         raise ConfigEntryError(str(exc)) from exc
-    rt = Runtime(store=store, options=dict(entry.options))
+    rt = Runtime(store=store, options=dict(entry.options), rules=Rules(hass, store))
+    await hass.async_add_executor_job(rt.rules.load)
     entry.runtime_data = rt
     entry.async_on_unload(llm.async_register_api(hass, SunriseAPI(hass, rt)))
 
