@@ -4,6 +4,9 @@ who is where and where they're heading; this reads the sensors, switches the lig
 Off until an administrator turns it on (Sunrise's options, or by asking: `routine` op=follow). It works with any
 motion or presence sensor that has a room. A Wi-Fi motion sensor that also gives a movement score does better.
 
+It can be kept to some rooms (`rooms`): only their lights are ever switched, and only trips that say something about
+them are kept. The other rooms' sensors are still read, since going into another room is how leaving shows.
+
 What it will and won't do:
 - Only lights exposed to voice assistants, never one a house rule keeps for administrators.
 - It turns on what people had on there last: the same lights, as bright. Until it has seen that, it leaves a room dark.
@@ -32,7 +35,7 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.util import dt as dt_util
 
 from .access import DEFAULT_ASSISTANT, GUESTS, exposed
-from .const import CONF_FOLLOW, FOLLOW_DEFAULT
+from .const import CONF_FOLLOW, CONF_FOLLOW_ROOMS, FOLLOW_DEFAULT
 from .hand import LIGHT_KEPT, Hand, _trim
 from .movement import AHEAD_S, TRIPS, Do, Movement
 from .rules import Rules, room_of
@@ -91,6 +94,10 @@ class Follow:
     def on(self) -> bool:
         return bool(self.options().get(CONF_FOLLOW, FOLLOW_DEFAULT))
 
+    def mine(self, room: str) -> bool:
+        """Whether this room's lights are ever switched. A chosen room that's gone never turns into every room."""
+        return not (only := self.options().get(CONF_FOLLOW_ROOMS)) or room in only
+
     # --- starting and stopping ------------------------------------------------------------------
 
     def load(self) -> None:
@@ -107,12 +114,15 @@ class Follow:
             await self.hass.async_add_executor_job(write)
 
     async def set_up(self) -> None:
-        """Start or stop, whichever the option says now."""
-        if self.on and not self._stop:
+        """Start, stop or change rooms, whichever the options say now."""
+        if self.on and self._stop:
+            await self._put_back([r for r in {*self._glowing, *self._before} if not self.mine(r)])
+            self._find()
+        elif self.on:
             self._find()
             self._stop = [async_track_time_interval(self.hass, self._second, timedelta(seconds=1)),
                           async_track_time_interval(self.hass, self._find, LOOK_AGAIN)]
-        elif not self.on and self._stop:
+        elif self._stop:
             await self.stop()
 
     async def stop(self) -> None:
@@ -120,11 +130,13 @@ class Follow:
         for stop in (*self._stop, *([self._watching] if self._watching else [])):
             stop()
         self._stop, self._watching = [], None
-        for room in list(self._glowing):
-            await self._do(Do("fade", room))
-        for room in list(self._before):
-            await self._do(Do("back", room))
+        await self._put_back([*self._glowing, *self._before])
         await self.save()
+
+    async def _put_back(self, rooms: list[str]) -> None:
+        for room in rooms:
+            await self._do(Do("fade", room))
+            await self._do(Do("back", room))
 
     # --- the house ------------------------------------------------------------------------------
 
@@ -139,7 +151,7 @@ class Follow:
                 continue
             area, kind = areas[room], st.attributes.get("device_class")
             if st.domain == "light":
-                if exposed(self.hass, DEFAULT_ASSISTANT, st.entity_id) and not isinstance(st.attributes.get("entity_id"), list | tuple) \
+                if self.mine(room) and exposed(self.hass, DEFAULT_ASSISTANT, st.entity_id) and not isinstance(st.attributes.get("entity_id"), list | tuple) \
                         and not self.rules.held(st.entity_id, any_hour=True):
                     area.lights.append(st.entity_id)
             elif st.domain == "sensor":
@@ -153,6 +165,7 @@ class Follow:
         self.areas = {k: a for k, a in areas.items() if a.motion}
         self._sensor = {e: k for k, a in self.areas.items() for e in (*a.motion, *a.scores)}
         self._light = {e: k for k, a in self.areas.items() for e in a.lights}
+        self.model.only = set(only) if (only := self.options().get(CONF_FOLLOW_ROOMS)) else None
         for gone in set(self.model.names) - set(self.areas):
             self.model.feel(gone, None)
         for room in self.areas:
@@ -318,9 +331,12 @@ class Follow:
                 self._watching = None
         guesses, names = self.model.guesses, {a.id: a.name for a in ar.async_get(self.hass).async_list_areas()}
         ready = {k: a for k, a in self.areas.items() if a.lights}
-        blind = sorted({names[r] for st in self.hass.states.async_all("light") if (r := room_of(self.hass, st.entity_id)) in names and r not in self.areas})
+        blind = sorted({names[r] for st in self.hass.states.async_all("light") if (r := room_of(self.hass, st.entity_id)) in names and r not in self.areas and self.mine(r)})
+        only = self.options().get(CONF_FOLLOW_ROOMS) or []
         return {
             "on": self.on,
+            "only_these_rooms": [names.get(r, "a room that's gone") for r in only] or None,
+            "sees_people_leave": len(self.areas) > 1,  # it takes a second room with a sensor
             "rooms": [{"room": a.name, "sensors": a.motion, "movement_score": bool(a.scores), "lights": a.lights,
                        "knows_which_lights": bool(self.looks.get(k))} for k, a in sorted(ready.items(), key=lambda kv: kv[1].name)],
             "rooms_with_lights_but_no_motion_sensor": blind,

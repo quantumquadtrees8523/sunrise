@@ -232,7 +232,7 @@ async def test_off_until_an_administrator_asks_and_undoable(hass: HomeAssistant,
     assert told["on"] is False and {r["room"] for r in told["rooms"]} == set(ROOMS) and home.follow._watching is None
     done = (await call(hass, "routine", {"op": "follow", "on": True})).data
     assert done["ok"] and home.follow.on and home.follow._stop
-    assert home.entry.options == {CONF_READ_UNEXPOSED: False, CONF_FOLLOW: True}
+    assert home.entry.options == {CONF_READ_UNEXPOSED: False, CONF_FOLLOW: True, "lights_follow_rooms": []}
     assert (await call(hass, "undo", {"change_id": done["change_id"]})).data["ok"]
     await hass.async_block_till_done()
     assert not home.follow.on and not home.follow._stop
@@ -271,3 +271,47 @@ async def test_it_remembers_over_a_restart_and_what_falls_out_is_never_handed_to
     path = Path(home.entry.runtime_data.store.root) / "movement.ring"
     await again.save()
     assert path.stat().st_size == again.model.trips.size
+
+
+async def test_kept_to_one_room_only_its_lights_are_switched_and_the_next_room_still_shows_leaving(hass: HomeAssistant, clock) -> None:
+    home = await Home(hass, clock).build(options={})
+    refused = await call(hass, "routine", {"op": "follow", "on": True, "rooms": ["the attic"]})
+    assert refused.error and not home.follow.on  # never quietly the whole house
+    done = (await call(hass, "routine", {"op": "follow", "on": True, "rooms": [" DEN "]})).data
+    assert done["ok"] and done["only_these_rooms"] == ["den"] and [r["room"] for r in done["rooms"]] == ["den"] and done["sees_people_leave"]
+    await home.lived_in()
+    await home.go(4, "den")
+    await home.go(4, "hall")
+    await home.go(M.EMPTY_S + M.DIM_S + 5)
+    assert [c[:2] for c in home.calls] == [("light.den_lamp", "turn_on"), ("light.den_lamp", "turn_on"), ("light.den_lamp", "turn_off")]
+    await home.go(300, "hall")
+    assert not [c for c in home.calls if "hall" in c[0]]
+
+
+async def test_changing_the_rooms_puts_a_dimmed_one_back_and_undo_brings_the_choice_back(hass: HomeAssistant, clock) -> None:
+    home = await Home(hass, clock).build()
+    await home.lived_in()
+    await home.go(4, "den")
+    await home.go(4, "hall")
+    await home.go(M.EMPTY_S + 3)
+    assert hass.states.get("light.den_lamp").attributes["brightness"] == 60
+    changed = (await call(hass, "routine", {"op": "follow", "rooms": ["hall"]})).data
+    assert home.follow.on and hass.states.get("light.den_lamp").attributes["brightness"] == 180
+    assert changed["only_these_rooms"] == ["hall"]
+    await call(hass, "undo", {"change_id": changed["change_id"]})
+    await hass.async_block_till_done()
+    assert home.follow.on and home.follow.told()["only_these_rooms"] is None and len(home.follow.told()["rooms"]) == 2
+
+
+async def test_a_chosen_room_that_is_gone_does_not_become_every_room(hass: HomeAssistant, clock) -> None:
+    home = await Home(hass, clock).build(options={**ON, "lights_follow_rooms": ["not_here_any_more"]})
+    assert home.follow.on and home.follow._light == {}
+
+
+async def test_the_options_page_saves_the_rooms(hass: HomeAssistant, clock) -> None:
+    home = await Home(hass, clock).build(options={})
+    den = next(a.id for a in ar.async_get(hass).async_list_areas() if a.name == "den")
+    page = await hass.config_entries.options.async_init(home.entry.entry_id)
+    await hass.config_entries.options.async_configure(page["flow_id"], {CONF_READ_UNEXPOSED: True, CONF_FOLLOW: True, "lights_follow_rooms": [den]})
+    await hass.async_block_till_done()
+    assert home.follow.on and set(home.follow._light.values()) == {den}

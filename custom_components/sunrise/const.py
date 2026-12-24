@@ -36,6 +36,7 @@ READ_UNEXPOSED_DEFAULT = True
 # Lights that follow people (follow.py). Off until an administrator turns it on, here or by asking.
 CONF_FOLLOW = "lights_follow"
 FOLLOW_DEFAULT = False
+CONF_FOLLOW_ROOMS = "lights_follow_rooms"  # area ids; none means every room
 
 # The opt-in cloud mode seam (see cloud.py). Off by default and nothing implements it yet.
 CONF_CLOUD_MODE = "cloud_mode"

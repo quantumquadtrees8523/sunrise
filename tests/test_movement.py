@@ -110,6 +110,17 @@ def test_ahead_only_on_a_way_it_has_seen_often_enough_and_it_goes_out_if_nobody_
     assert w.m.guesses[-1] is False
 
 
+def test_for_one_room_only_trips_about_it_are_kept() -> None:
+    house = House(1, 1)
+    house.model.only = {"bedroom"}
+    house.run(8)
+    m = house.model
+    kept = {(m.names[t[2]], m.names[t[3]]) for t in m.trips}
+    assert ("hall", "bedroom") in kept and ("bedroom", "hall") in kept
+    assert all("bedroom" in trip or trip[0] == "hall" for trip in kept)  # from the hall: it leads there
+    assert all(m.names[g.to] == "bedroom" for g in m._open)
+
+
 def test_a_habit_that_stops_is_forgotten_with_its_trips() -> None:
     m = Movement()
     for room in "abc":

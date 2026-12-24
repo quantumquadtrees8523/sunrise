@@ -94,6 +94,10 @@ Sunrise → Configure. In every room with a motion or presence sensor and expose
   leaves alone, and it turns lights on only when it's dark out (or the room's own light sensor says so).
 - **Your hand wins.** A room switched off with someone in it stays dark until someone switches it on, or morning.
 
+**In some rooms only:** "have the lights follow people, just in the study". Only that room's lights are ever switched,
+and only trips that say something about it are kept. It needs a sensor in at least one room next to it, since
+going into another room is how it knows someone has left. Without one, the lights go off after two hours of no movement.
+
 Any motion sensor with a room works. A Wi-Fi motion sensor with a movement score, like
 [ESPectre](https://github.com/francescopace/espectre), works best. In a made-up home (`tests/simulated_house.py`), it never left someone living
 alone in the dark. With two people it did so between two and eleven times in two weeks, to someone sitting very still, each time after

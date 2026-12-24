@@ -9,8 +9,9 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
+from homeassistant.helpers.selector import AreaSelector, AreaSelectorConfig
 
-from .const import CONF_FOLLOW, CONF_READ_UNEXPOSED, DOMAIN, FOLLOW_DEFAULT, NAME, READ_UNEXPOSED_DEFAULT
+from .const import CONF_FOLLOW, CONF_FOLLOW_ROOMS, CONF_READ_UNEXPOSED, DOMAIN, FOLLOW_DEFAULT, NAME, READ_UNEXPOSED_DEFAULT
 
 
 class SunriseFlow(ConfigFlow, domain=DOMAIN):
@@ -36,4 +37,5 @@ class SunriseOptions(OptionsFlow):
         now = self.config_entry.options
         return self.async_show_form(step_id="init", data_schema=vol.Schema({
             vol.Required(CONF_READ_UNEXPOSED, default=now.get(CONF_READ_UNEXPOSED, READ_UNEXPOSED_DEFAULT)): bool,
-            vol.Required(CONF_FOLLOW, default=now.get(CONF_FOLLOW, FOLLOW_DEFAULT)): bool}))
+            vol.Required(CONF_FOLLOW, default=now.get(CONF_FOLLOW, FOLLOW_DEFAULT)): bool,
+            vol.Optional(CONF_FOLLOW_ROOMS, default=now.get(CONF_FOLLOW_ROOMS) or []): AreaSelector(AreaSelectorConfig(multiple=True))}))

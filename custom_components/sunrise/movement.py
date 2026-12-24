@@ -102,6 +102,7 @@ def _logit(p: float) -> float:
 
 @dataclass
 class Movement:
+    only: set[str] | None = None  # the rooms whose lights this is for (None: all). The rest are only listened to
     names: list[str] = field(default_factory=list)
     rooms: dict[int, Room] = field(default_factory=dict)
     weights: list[float] = field(default_factory=lambda: list(START))
@@ -201,8 +202,9 @@ class Movement:
         if a is not None:
             was = self.rooms[a]
             likely = self._likely(a, b)
-            self._count((int(now), was.came, a, b, min(255, int(now - was.arrived)), part), 1)
-            self.trips.add(int(now), was.came, a, b, min(255, int(now - was.arrived)), part)
+            if self._matters(a, b):
+                self._count((int(now), was.came, a, b, min(255, int(now - was.arrived)), part), 1)
+                self.trips.add(int(now), was.came, a, b, min(255, int(now - was.arrived)), part)
             self._leave(a, now, sure=likely)
         return [Do("light", self.names[b])]
 
@@ -284,6 +286,15 @@ class Movement:
         """When the last person was seen leaving this room, 0 if nobody was."""
         return self.rooms[self.names.index(name)].left if name in self.names else 0.0
 
+    def _for(self, i: int) -> bool:
+        return self.only is None or self.names[i] in self.only
+
+    def _matters(self, a: int, b: int) -> bool:
+        """Whether a trip is worth keeping: in or out of a room this is for, or on from one that leads to it (how
+        often people go elsewhere from there says how likely they are to come in). Other trips aren't kept."""
+        return self._for(a) or self._for(b) or any(
+            self._for(i) and self.ways[("any", None, a, i)] for i in range(len(self.names)))  # type: ignore[index]
+
     # --- the way people go ------------------------------------------------------------------------
 
     def _count(self, trip: tuple[int, ...], n: int) -> None:
@@ -325,7 +336,7 @@ class Movement:
 
     def _next(self, at: int) -> Iterator[int]:
         for to, r in self.rooms.items():
-            if to != at and r.known and self.ways[(None, None, at, to)]:
+            if to != at and r.known and self._for(to) and self.ways[(None, None, at, to)]:
                 yield to
 
     def _ahead(self, now: float, part: int) -> list[Do]:

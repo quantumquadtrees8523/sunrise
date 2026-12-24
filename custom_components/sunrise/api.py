@@ -24,7 +24,7 @@ from homeassistant.helpers import llm
 from . import access as A
 from . import diagnose as D
 from . import house as H
-from .const import CONF_FOLLOW, CONF_READ_UNEXPOSED, DOMAIN, LLM_API_ID, LLM_API_NAME, READ_UNEXPOSED_DEFAULT
+from .const import CONF_FOLLOW, CONF_FOLLOW_ROOMS, CONF_READ_UNEXPOSED, DOMAIN, LLM_API_ID, LLM_API_NAME, READ_UNEXPOSED_DEFAULT
 from .net import Net
 from .store import CHECKS, BehaviorError, MemoryError_, SkillError, Store, sanitize, score
 
@@ -167,12 +167,15 @@ async def _routine(hass, rt, a, ctx):
 
 
 async def _follow(hass, rt, a):
-    if a.get("on") is None or bool(a["on"]) == rt.follow.on:
+    before = {"on": rt.follow.on, "rooms": list(rt.options.get(CONF_FOLLOW_ROOMS) or [])}
+    after = {"on": before["on"] if a.get("on") is None else bool(a["on"]),
+             "rooms": before["rooms"] if a.get("rooms") is None else H.rooms_named(hass, a["rooms"])}
+    if after == before:
         return rt.follow.told()
-    change = await H.set_follow(hass, rt.store, bool(a["on"]))
-    rt.options = {**rt.options, CONF_FOLLOW: bool(a["on"])}
+    change = await H.set_follow(hass, rt.store, before, after)
+    rt.options = {**rt.options, CONF_FOLLOW: after["on"], CONF_FOLLOW_ROOMS: after["rooms"]}
     await rt.follow.set_up()
-    return {"ok": rt.follow.on == bool(a["on"]), **rt.follow.told(), "change_id": change["id"]}
+    return {"ok": rt.follow.on == after["on"], **rt.follow.told(), "change_id": change["id"]}
 
 
 async def _backup(hass, rt, a, ctx):
@@ -412,11 +415,13 @@ SPECS: list[Spec] = [
          "lists, saves, tries, changes and deletes the ones they made themselves, from things they may switch. "
          "op=follow: lights that follow people, in every room with a motion or presence sensor: on a little ahead of someone, off once "
          "they've gone into another room. Use it instead of a motion routine per room. Without `on` it says how it's doing; on=true or false "
-         "switches it, for the whole house. Administrators only.",
+         "switches it. rooms keeps it to those rooms' lights; rooms=[] is every room; left out, the rooms stay as they are. "
+         "Asked for one room, pass rooms in the same call as on=true. Administrators only.",
          {_o("op", "list, get, check, save, try, delete, suggest, keep, dismiss or follow"): str, _o("id", "the routine's id (omit to make a new one)"): str,
           _o("config", "the automation: alias, description, triggers, conditions, actions, mode"): dict,
           _o("confirmed", "the person said yes to exactly this, in this conversation"): bool,
-          _o("on", "op=suggest: true saves the suggestion switched on (live suggestions). op=follow: true starts it, false stops it"): bool}, CHANGES, _routine,
+          _o("on", "op=suggest: true saves the suggestion switched on (live suggestions). op=follow: true starts it, false stops it"): bool,
+          _o("rooms", "op=follow only: the names of the only rooms whose lights follow people"): [str]}, CHANGES, _routine,
          setup=lambda a: (a.get("op") or "list") not in ("list", "get", "check", "suggest", "dismiss"),
          own=lambda a: (a.get("op") or "list") in ("list", "get", "check", "save", "try", "delete")),
     Spec("house_rules", "What only administrators may do", "House rules: what an administrator keeps for administrators, in their own words. "

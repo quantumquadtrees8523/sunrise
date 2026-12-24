@@ -18,11 +18,13 @@
         "description": "Sunrise only switches what you've exposed to voice assistants (Settings > Voice assistants > Expose), the same as Assist.",
         "data": {
           "read_unexposed": "Let Sunrise look at things that aren't exposed",
-          "lights_follow": "Lights that follow people"
+          "lights_follow": "Lights that follow people",
+          "lights_follow_rooms": "Only in these rooms"
         },
         "data_description": {
           "read_unexposed": "Read only, to explain why something stopped working. Turn off to keep Sunrise to exposed things entirely.",
-          "lights_follow": "In rooms with a motion or presence sensor: on a little ahead of someone, off once they've gone into another room. It learns the way people walk here, and that never leaves this machine."
+          "lights_follow": "In rooms with a motion or presence sensor: on a little ahead of someone, off once they've gone into another room. It learns the way people walk here, and that never leaves this machine.",
+          "lights_follow_rooms": "Leave empty for every room. Only the lights in these rooms are switched. The other rooms' sensors are still read, because going into another room is how it knows someone has left."
         }
       }
     }

@@ -127,7 +127,7 @@ description, one entry in `changes` (op `routine_adapt`) and a line in `log.md`.
 ## Lights that follow people
 
 "On when I walk in", "off when nobody's there": `routine` op=follow, not a motion routine per room. Alone it says
-which rooms are ready; `on=true` starts it on an administrator's yes. It copies the lamps people use, so a room
+which rooms are ready; `on=true` (with `rooms` for only some) starts it on an administrator's yes. It copies the lamps people use, so a room
 starts once they've lit it. It dims before going off; moving stops that. Pause motion routines on those lights.
 
 ## Phase 5: changing or removing one

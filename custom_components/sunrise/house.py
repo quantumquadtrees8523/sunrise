@@ -27,7 +27,7 @@ from homeassistant.helpers.state import async_reproduce_state
 from homeassistant.util import dt as dt_util
 
 from .access import device_seen, seen
-from .const import ACT_CUTOFF_S, CONF_FOLLOW, DOMAIN, GUARDED_DEVICE_CLASSES, GUARDED_DOMAINS, LLM_API_ID
+from .const import ACT_CUTOFF_S, CONF_FOLLOW, CONF_FOLLOW_ROOMS, DOMAIN, GUARDED_DEVICE_CLASSES, GUARDED_DOMAINS, LLM_API_ID
 from .store import Store
 
 DOWN = ("unavailable",)
@@ -513,15 +513,31 @@ async def _record(hass: HomeAssistant, store: Store, **row: Any) -> dict[str, An
     return await hass.async_add_executor_job(store.append, "changes", row)
 
 
-async def _put_follow(hass: HomeAssistant, on: bool) -> None:
+async def _put_follow(hass: HomeAssistant, want: dict[str, Any]) -> None:
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_FOLLOW: on})
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_FOLLOW: want["on"], CONF_FOLLOW_ROOMS: want["rooms"]})
 
 
-async def set_follow(hass: HomeAssistant, store: Store, on: bool) -> dict[str, Any]:
-    """Lights that follow people (follow.py), on or off for the whole house."""
-    await _put_follow(hass, on)
-    return await _record(hass, store, op="lights_follow", target="the lights", before=not on, after=on)
+def _spoken(name: str) -> str:
+    return " ".join(name.replace("\u2019", "'").casefold().split())
+
+
+def rooms_named(hass: HomeAssistant, names: list[str]) -> list[str]:
+    """The ids of these rooms, by name, other name or id. One that isn't there is refused, never left out."""
+    areas = list(ar.async_get(hass).async_list_areas())
+    found = []
+    for name in names:
+        hit = next((a for a in areas if _spoken(name) in {a.id, _spoken(a.name), *(_spoken(x) for x in a.aliases if isinstance(x, str))}), None)
+        if hit is None:
+            raise HomeAssistantError(f"there is no room called {name!r}; the rooms are {sorted(a.name for a in areas)}")
+        found.append(hit.id)
+    return found
+
+
+async def set_follow(hass: HomeAssistant, store: Store, before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """Lights that follow people (follow.py): on or off, and in which rooms (none: all)."""
+    await _put_follow(hass, after)
+    return await _record(hass, store, op="lights_follow", target="the lights", before=before, after=after)
 
 
 async def changes(hass: HomeAssistant, store: Store, limit: int = 20) -> dict[str, Any]:
@@ -575,7 +591,7 @@ async def undo(hass: HomeAssistant, store: Store, change_id: str, rules: Any = N
 
         await undo_routine(hass, row)
     elif op == "lights_follow":
-        await _put_follow(hass, bool(before))
+        await _put_follow(hass, before)
     elif op in ("rule_add", "rule_remove") and rules is not None:
         await rules.put_back(row)
     else:
