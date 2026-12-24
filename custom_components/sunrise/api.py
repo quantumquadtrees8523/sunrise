@@ -24,7 +24,7 @@ from homeassistant.helpers import llm
 from . import access as A
 from . import diagnose as D
 from . import house as H
-from .const import CONF_READ_UNEXPOSED, DOMAIN, LLM_API_ID, LLM_API_NAME, READ_UNEXPOSED_DEFAULT
+from .const import CONF_FOLLOW, CONF_FOLLOW_ROOMS, CONF_READ_UNEXPOSED, DOMAIN, LLM_API_ID, LLM_API_NAME, READ_UNEXPOSED_DEFAULT
 from .net import Net
 from .store import CHECKS, BehaviorError, MemoryError_, SkillError, Store, sanitize, score
 
@@ -42,6 +42,7 @@ class Runtime:
     heard: Any = None  # listening.Heard, set up in __init__
     hand: Any = None  # hand.Hand, set up in __init__
     watch: Any = None  # watch.Watch, set up in __init__
+    follow: Any = None  # follow.Follow, set up in __init__: lights that follow people
     guests: Any = None  # guests.Guests, set up in __init__: who is here for a stay
     rules: Any = None  # rules.Rules, set up in __init__: what an administrator keeps for administrators
     memory_changed: Callable[[], None] | None = None  # tells sensor.sunrise_memory to read the files again
@@ -155,12 +156,26 @@ async def _changes(hass, rt, a, ctx):
 async def _routine(hass, rt, a, ctx):
     from . import routines  # noqa: PLC0415
 
+    if a.get("op") == "follow":
+        return await _follow(hass, rt, a)
     allowed = partial(A.exposed, hass, ctx.assistant)
     if await A.role(hass, ctx) in (A.MEMBER, A.GUEST):
         me = await hass.auth.async_get_user(ctx.context.user_id)
         return await routines.theirs(hass, rt.store, a, person=me.id, name=me.name or "a member", allowed=allowed,
                                      permitted=await A.controls(hass, ctx), rules=rt.rules)
     return await routines.routine(hass, rt.store, a, allowed=allowed, kept=await _kept(hass, rt, ctx))
+
+
+async def _follow(hass, rt, a):
+    before = {"on": rt.follow.on, "rooms": list(rt.options.get(CONF_FOLLOW_ROOMS) or [])}
+    after = {"on": before["on"] if a.get("on") is None else bool(a["on"]),
+             "rooms": before["rooms"] if a.get("rooms") is None else H.rooms_named(hass, a["rooms"])}
+    if after == before:
+        return rt.follow.told()
+    change = await H.set_follow(hass, rt.store, before, after)
+    rt.options = {**rt.options, CONF_FOLLOW: after["on"], CONF_FOLLOW_ROOMS: after["rooms"]}
+    await rt.follow.set_up()
+    return {"ok": rt.follow.on == after["on"], **rt.follow.told(), "change_id": change["id"]}
 
 
 async def _backup(hass, rt, a, ctx):
@@ -397,11 +412,16 @@ SPECS: list[Spec] = [
          "that runs on its trigger. op=dismiss removes a suggestion that's still off. With on=true op=suggest saves it running "
          "at once (same checks, same label): only when the owner has asked for suggestions to be live. It is a suggestion "
          "until op=keep (the label comes off) or op=dismiss (it's removed). All undoable. A member (not an administrator) "
-         "lists, saves, tries, changes and deletes the ones they made themselves, from things they may switch.",
-         {_o("op", "list, get, check, save, try, delete, suggest, keep or dismiss"): str, _o("id", "the routine's id (omit to make a new one)"): str,
+         "lists, saves, tries, changes and deletes the ones they made themselves, from things they may switch. "
+         "op=follow: lights that follow people, in every room with a motion or presence sensor: on a little ahead of someone, off once "
+         "they've gone into another room. Use it instead of a motion routine per room. Without `on` it says how it's doing; on=true or false "
+         "switches it. rooms keeps it to those rooms' lights; rooms=[] is every room; left out, the rooms stay as they are. "
+         "Asked for one room, pass rooms in the same call as on=true. Administrators only.",
+         {_o("op", "list, get, check, save, try, delete, suggest, keep, dismiss or follow"): str, _o("id", "the routine's id (omit to make a new one)"): str,
           _o("config", "the automation: alias, description, triggers, conditions, actions, mode"): dict,
           _o("confirmed", "the person said yes to exactly this, in this conversation"): bool,
-          _o("on", "op=suggest only: true saves the suggestion switched on (live suggestions)"): bool}, CHANGES, _routine,
+          _o("on", "op=suggest: true saves the suggestion switched on (live suggestions). op=follow: true starts it, false stops it"): bool,
+          _o("rooms", "op=follow only: the names of the only rooms whose lights follow people"): [str]}, CHANGES, _routine,
          setup=lambda a: (a.get("op") or "list") not in ("list", "get", "check", "suggest", "dismiss"),
          own=lambda a: (a.get("op") or "list") in ("list", "get", "check", "save", "try", "delete")),
     Spec("house_rules", "What only administrators may do", "House rules: what an administrator keeps for administrators, in their own words. "

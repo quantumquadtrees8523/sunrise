@@ -2,7 +2,7 @@
 
 DOMAIN = "sunrise"
 NAME = "Sunrise"
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 MIN_HA_VERSION = "2026.10.0"
 
 LLM_API_ID = DOMAIN  # MCP endpoint: /api/mcp/sunrise
@@ -32,6 +32,11 @@ DISCOVERERS = ("zeroconf", "ssdp", "dhcp", "bluetooth", "usb")
 # voice assistants, like everything else Sunrise does (access.py).
 CONF_READ_UNEXPOSED = "read_unexposed"
 READ_UNEXPOSED_DEFAULT = True
+
+# Lights that follow people (follow.py). Off until an administrator turns it on, here or by asking.
+CONF_FOLLOW = "lights_follow"
+FOLLOW_DEFAULT = False
+CONF_FOLLOW_ROOMS = "lights_follow_rooms"  # area ids; none means every room
 
 # The opt-in cloud mode seam (see cloud.py). Off by default and nothing implements it yet.
 CONF_CLOUD_MODE = "cloud_mode"

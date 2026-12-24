@@ -37,6 +37,7 @@ TOGETHER_S = 5 * 60
 TOGETHER_N = 3
 COMES_AND_GOES = 3
 KEEP_DAYS = 14
+KEPT_EACH = 100  # times back, for each thing: one that flaps all day doesn't fill the box
 ON_PURPOSE = re.compile(r"off on purpose|unplugged|off at the wall|switched off on purpose|put away|in storage", re.IGNORECASE)
 
 
@@ -54,7 +55,7 @@ class Watch:
 
     def save(self) -> None:
         cutoff = datetime.now(UTC).timestamp() - KEEP_DAYS * 86400
-        self.back = {k: kept for k, v in self.back.items() if (kept := [t for t in v if t >= cutoff])}
+        self.back = {k: kept for k, v in self.back.items() if (kept := [t for t in v if t >= cutoff][-KEPT_EACH:])}
         self.store.put("watch", self.back)
 
     # --- what a thing is --------------------------------------------------------------------------

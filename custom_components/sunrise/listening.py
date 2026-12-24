@@ -23,6 +23,7 @@ HEARD_STATES = {"binary_sensor": ("on", "off"), "person": ("home", "not_home")}
 FOLLOWED = {"light": ("on", "off"), "switch": ("on", "off"), "fan": ("on", "off"), "cover": ("open", "closed")}
 FOLLOW_S = 120
 KEEP_DAYS = 30
+MOST_EACH, MOST_ALL = 1000, 10_000  # times kept, for one sensor and in all: a busy hallway goes back fewer days
 MIN_DAYS = 4
 MIN_SHARE = 0.6
 MARGIN_MIN = 30  # a routine's hours are the occasions' own, this much wider each side
@@ -50,8 +51,16 @@ class Heard:
 
     def save(self) -> None:
         cutoff = dt_util.utcnow().timestamp() - KEEP_DAYS * 86400
+        every = sorted(ts for v in self.data["heard"].values() for ts in v)
+        if len(every) > MOST_ALL:
+            cutoff = max(cutoff, every[-MOST_ALL])
+        # a pair is counted against how often its sensor fired, so both go back to the same moment
+        since = {k: max(cutoff, v[-MOST_EACH]) for k, v in self.data["heard"].items() if len(v) > MOST_EACH}
         for kind in ("heard", "pairs"):
-            self.data[kind] = {k: kept for k, v in self.data[kind].items() if (kept := [r for r in v if _ts(r) >= cutoff])}
+            self.data[kind] = {k: kept for k, v in self.data[kind].items()
+                               if (kept := [r for r in v if _ts(r) >= since.get(k.split(">", 1)[0], cutoff)][-MOST_EACH:])}
+        named = {k.split("|", 1)[0] for k in self.data["heard"]}
+        self.data["kinds"] = {k: v for k, v in self.data["kinds"].items() if k in named}
         self.store.put("heard", self.data)
 
     def sensor(self, state: State) -> None:

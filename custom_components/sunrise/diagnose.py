@@ -230,7 +230,7 @@ async def diagnose(hass: HomeAssistant, store: Store, net: N.Net, target: str | 
         if not helper and (hint := tailor(d, row["cause"])):
             row["tailor"] = hint
         rows.append(row)
-    await hass.async_add_executor_job(store.put, "power_cycles", remembered)
+    await hass.async_add_executor_job(store.put, "power_cycles", dict(list(remembered.items())[-200:]))
     by: dict[str, list[str]] = {}
     for r in rows:
         by.setdefault(r["cause"], []).append(label(r))
