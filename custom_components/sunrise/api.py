@@ -42,6 +42,7 @@ class Runtime:
     heard: Any = None  # listening.Heard, set up in __init__
     hand: Any = None  # hand.Hand, set up in __init__
     watch: Any = None  # watch.Watch, set up in __init__
+    guests: Any = None  # guests.Guests, set up in __init__: who is here for a stay
     rules: Any = None  # rules.Rules, set up in __init__: what an administrator keeps for administrators
     memory_changed: Callable[[], None] | None = None  # tells sensor.sunrise_memory to read the files again
 
@@ -57,13 +58,13 @@ class Spec:
     params: dict[Any, Any]
     annotations: llm.ToolAnnotations
     handler: Handler
-    # Who signed in may make this call (access.py): A.GUEST (anyone), A.MEMBER (a non-administrator Home
+    # Who signed in may make this call (access.py): A.VIEWER (anyone), A.GUEST (someone here for a stay), A.MEMBER (a non-administrator Home
     # Assistant lets control things) or A.ADMIN. A test on the arguments for tools whose ops differ (log_run).
     who: str | Callable[[dict[str, Any]], str] = A.ADMIN
     # Changes the house's setup (not just switching a thing): only a signed-in administrator, never a voice speaker.
     # True for every call, or a test on the arguments for tools that also read (routine op=list, ...).
     setup: bool | Callable[[dict[str, Any]], bool] = False
-    # The setup changes a signed-in member may make too, for what is their own: the handler holds them to it.
+    # The setup changes a signed-in member or guest may make too, for what is their own: the handler holds them to it.
     own: Callable[[dict[str, Any]], bool] | None = None
 
     def changes_setup(self, args: dict[str, Any]) -> bool:
@@ -73,7 +74,7 @@ class Spec:
         """The least role (signed in) that may make this call; a setup change needs an administrator, unless it's to
         something of the person's own."""
         if self.own and self.own(args):
-            return A.MEMBER
+            return A.GUEST
         if self.changes_setup(args):
             return A.ADMIN
         return self.who(args) if callable(self.who) else self.who
@@ -155,7 +156,7 @@ async def _routine(hass, rt, a, ctx):
     from . import routines  # noqa: PLC0415
 
     allowed = partial(A.exposed, hass, ctx.assistant)
-    if await A.role(hass, ctx) == A.MEMBER:
+    if await A.role(hass, ctx) in (A.MEMBER, A.GUEST):
         me = await hass.auth.async_get_user(ctx.context.user_id)
         return await routines.theirs(hass, rt.store, a, person=me.id, name=me.name or "a member", allowed=allowed,
                                      permitted=await A.controls(hass, ctx), rules=rt.rules)
@@ -342,14 +343,14 @@ SPECS: list[Spec] = [
     Spec("house_map", "House map", "Rooms -> devices -> things with their state and real entity ids, compact; things with no room last. "
          "Without a room it also gives `setup`: how Home Assistant is installed, its version and how the house is reached. "
          "Use it to find the real thing before acting.", {_o("room", "only this room"): str,
-                                                          _o("everything", "include hidden, config and diagnostic things"): bool}, READ, _house_map, who=A.GUEST),
+                                                          _o("everything", "include hidden, config and diagnostic things"): bool}, READ, _house_map, who=A.VIEWER),
     Spec("act", "Do something and check it", "Perform one Home Assistant action (e.g. light.turn_on) on things, then read each back: "
          "CHECKED (it shows the change), NOT CONFIRMED (it didn't show in ~6 s), UNREACHABLE (unavailable: not tried, don't retry) or "
          "ADMIN ONLY (a house rule: pass on what `why` says, and stop). "
          "Locks, alarms and garage doors need confirmed=true after the person said yes.",
          {_r("action", "domain.action, e.g. light.turn_off"): str, _o("entity_ids", "the things, from house_map"): [str],
           _o("data", "action data, e.g. {\"brightness_pct\": 40}"): dict, _o("confirmed", "the person said yes to this lock/alarm/garage action"): bool},
-         ANY_ACTION, _act, who=A.GUEST),
+         ANY_ACTION, _act, who=A.VIEWER),
     Spec("audit", "Audit the house", "What's dead, not in a room, duplicated, badly named or leftover, Home Assistant's noisy "
          "integrations, and what changed since the last audit. Changes nothing in the house (keeps a private snapshot to compare next time).",
          {}, READ, _audit),
@@ -420,7 +421,7 @@ SPECS: list[Spec] = [
          "change_id=last: the last thing switched with act, exactly as it was (on or off, brightness, color). For \"undo that\" about lights "
          "and the like, use this rather than act.",
          {_r("change_id", "from the change's result, or last"): str}, CHANGES_IDEMPOTENT, _undo,
-         who=lambda a: A.GUEST if H.is_act(str(a.get("change_id") or "")) else A.ADMIN, setup=lambda a: not H.is_act(str(a.get("change_id") or ""))),
+         who=lambda a: A.VIEWER if H.is_act(str(a.get("change_id") or "")) else A.ADMIN, setup=lambda a: not H.is_act(str(a.get("change_id") or ""))),
     Spec("backup", "Checkpoint Home Assistant", "A checkpoint to go back to if something breaks: a Home Assistant backup kept on "
          "this machine only, never sent anywhere. It holds Home Assistant's configuration (accounts and sign-ins included) and "
          "history, and is encrypted with Home Assistant's backup key when it has one: `encrypted` says whether it is; say so "
@@ -450,9 +451,9 @@ SPECS: list[Spec] = [
          "thing at about the same time on 3 days in 14 (only that step, only at those hours; in `changes` and undoable).",
          {_o("days", "1-30, default 14"): int}, READ, _usage, who=A.MEMBER),
     Spec("list_skills", "List skills", "Every skill in this house (built-in copies and the person's own) with its description, "
-         "version and whether the person edited it.", {}, READ, _list_skills, who=A.GUEST),
+         "version and whether the person edited it.", {}, READ, _list_skills, who=A.VIEWER),
     Spec("get_skill", "Read a skill", "A skill's full SKILL.md; include_references=true adds the rubric and house basics.",
-         {_r("name", "the skill's name"): str, _o("include_references", "also return RUBRIC.md and HOUSE-BASICS.md"): bool}, READ, _get_skill, who=A.GUEST),
+         {_r("name", "the skill's name"): str, _o("include_references", "also return RUBRIC.md and HOUSE-BASICS.md"): bool}, READ, _get_skill, who=A.VIEWER),
     Spec("skill_update", "Change or add a skill", "Write a skill's SKILL.md (new or changed), as one commit in the behavior history. "
          "The text must keep its frontmatter and the rubric reference, and an edit that weakens a safety rule is refused.",
          {_r("name", "lowercase-with-hyphens"): str, _r("text", "the whole SKILL.md"): str, _r("reason", "why, in one line"): str,
@@ -519,7 +520,7 @@ class SkillTool(llm.Tool):
         if refused := _refusal(self.spec, args, who):
             result, error = {"error": refused}, True
         else:
-            private = who in (A.MEMBER, A.GUEST) or not self.rt.options.get(CONF_READ_UNEXPOSED, READ_UNEXPOSED_DEFAULT)
+            private = who in (A.MEMBER, A.GUEST, A.VIEWER) or not self.rt.options.get(CONF_READ_UNEXPOSED, READ_UNEXPOSED_DEFAULT)
             try:
                 with A.view(partial(A.exposed, hass, llm_context.assistant) if private else None):
                     result, error = await self.spec.handler(hass, self.rt, args, llm_context), False
@@ -542,6 +543,9 @@ def _refusal(spec: Spec, args: dict[str, Any], who: str) -> str | None:
     if A.may(who, spec.needs(args)):
         return None
     if who == A.GUEST:
+        return (f"{spec.title}: that isn't for a guest. A guest can use the things that are exposed to voice assistants, look at "
+                "them, and make routines of their own. Someone who lives here can help with the rest.")
+    if who == A.VIEWER:
         return ("This Home Assistant account can only look, so I can't do that for it. An administrator can change "
                 "the account in Settings > People.")
     return (f"{spec.title}: that needs someone signed in to Home Assistant as an administrator. A member can switch "
@@ -581,7 +585,12 @@ WHO = {
               "routines of their own (routine: check, save, try, change, delete), which start running at once: say what it will do "
               "and when, get their yes, then save. Other setup changes (names, rooms, devices, skills, checkpoints, undo, updates, "
               "diagnosis, other people's routines) need an administrator: say so in one sentence and never try another way. Don't offer welcome.",
-    A.GUEST: "\n\nThis Home Assistant account can only look: answer from what's exposed. You can't switch, change or "
+    A.GUEST: "\n\nThe person asking is a guest here for a stay. They can use the house: you switch what's exposed for them (act; a "
+             "lock, alarm or garage door still needs their yes), look at it, and make routines of their own (routine: check, save, "
+             "try, change, delete), which start running at once and go when their stay ends: say what it will do and when, get "
+             "their yes, then save. The household's notes and everything else about the setup aren't theirs: don't read, write or "
+             "log anything for them, say so in one kind sentence if they ask, and never try another way. Don't offer welcome.",
+    A.VIEWER: "\n\nThis Home Assistant account can only look: answer from what's exposed. You can't switch, change or "
              "remember anything for it.",
 }
 
@@ -594,8 +603,6 @@ class SunriseAPI(llm.API):
     async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
         skills = await self.hass.async_add_executor_job(self.rt.store.list)
         index = "\n".join(f"- {s['name']}: {s['description']}" for s in skills)
-        files = await self.hass.async_add_executor_job(self.rt.store.memory_list)
-        memory = "\n".join(f"- {f['name']}: {f['first_line']}" for f in files[:60]) or "(none yet)"
         tools: list[llm.Tool] = [SkillTool(s, self.rt) for s in SPECS]
         try:  # tools other integrations' llm.py platforms contribute to this API (e.g. the date and time)
             from homeassistant.components.llm import async_get_tools  # noqa: PLC0415
@@ -607,6 +614,8 @@ class SunriseAPI(llm.API):
         here = A.asking_from(self.hass, llm_context)
         where = f"\n\nThe person is speaking from a device in {here}: \"the lights\" and the like mean that room's unless they say otherwise." if here else ""
         who = await A.role(self.hass, llm_context)
+        files = [] if who == A.GUEST else await self.hass.async_add_executor_job(self.rt.store.memory_list)
+        memory = "\n".join(f"- {f['name']}: {f['first_line']}" for f in files[:60]) or ("(not for guests)" if who == A.GUEST else "(none yet)")
         where += WHO.get(who, "") + (self.rt.rules.told(who == A.ADMIN) if self.rt.rules else "")
         return llm.APIInstance(api=self, api_prompt=f"{RULES}{where}\n\nSkills (get_skill name=...):\n{index}\n\nMemory (memory_read name=...):\n{memory}",
                                llm_context=llm_context, tools=tools, custom_serializer=llm.selector_serializer)

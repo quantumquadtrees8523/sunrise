@@ -17,7 +17,7 @@ A suggestion has to bring things together (owner, 2026-11-29: "automations shoul
 devices so that the user sees the sheer power of automation"): op=suggest refuses a routine that names
 fewer than two things (`brings_together`). A routine someone asks for (op=save) can be as small as they like.
 
-A member of the household, not an administrator, makes routines too (`theirs`; owner, 2026-12-24: "let them simply use
+A member of the household, not an administrator, makes routines too, and so does a guest (`theirs`; owner, 2026-12-24: "let them simply use
 it and build on top of it themselves"). They see, change, try and remove their own and nobody else's, each says in its
 description who made it, and one may only do what they could do by asking: things that are exposed and that Home
 Assistant lets them control, one by one, never a lock, alarm or garage door, and nothing the house rules (rules.py)
@@ -368,6 +368,16 @@ async def theirs(hass: HomeAssistant, store: Store, a: dict[str, Any], *, person
 
         await hass.async_add_executor_job(claim)
     return out
+
+
+async def remove_made_by(hass: HomeAssistant, store: Store, person: str) -> int:
+    """Take out every routine this person made, each undoable. Returns how many there were."""
+    makers = await hass.async_add_executor_job(store.get, MAKERS, {})
+    rows = await hass.async_add_executor_job(_read, hass.config.path(FILE)) if person in makers.values() else []
+    theirs_ = [r["id"] for r in rows if makers.get(r.get("id")) == person]
+    for rid in theirs_:
+        await routine(hass, store, {"op": "delete", "id": rid}, by="the end of a guest's stay")
+    return len(theirs_)
 
 
 async def made_by_members(hass: HomeAssistant, store: Store) -> list[dict[str, Any]]:

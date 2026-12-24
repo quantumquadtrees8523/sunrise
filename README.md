@@ -156,12 +156,14 @@ what's exposed, and routines of their own:
 |---|---|---|
 | **Administrator** (signed in) | everything above | |
 | **Member** (signed in, not an administrator, e.g. a housemate in Console's chat) | switch what's exposed, read it back and undo that; see what's exposed (even with the option above on); make routines, and see, change, try and remove the ones they made; read the skills and memory; keep notes that are theirs or the household's (`house.md`, `log.md`, `reply-style-<their first name>.md`) | anything not exposed; another person's notes (`owner.md` and `reply-style.md` are the owner's, `…-<first name>.md` and `people/<first name>/` are that person's); other people's routines, or one with a lock, alarm or garage door; the setup (names, rooms, devices, skills, checkpoints, updates, undoing a change to it); diagnosis, the audit and the network check; an action Home Assistant keeps for administrators (restart, reload) |
+| **Guest** (signed in, invited for a stay, as Console tells it) | what a member can with the things in the house: switch what's exposed, unlock too, after the same yes as anyone; make routines of their own, which are removed when their account is | read or keep notes; see how the house is used; everything a member can't |
 | **Read-only account**, or one Home Assistant doesn't know | see what's exposed, read the skills | switch anything (Home Assistant lets it control nothing), remember anything |
 | **Nobody signed in** (a voice speaker, Home Assistant's own unattended runs) | switch what's exposed, read, keep notes, suggest a routine | change the setup |
 
 In tool terms, a member may call `act`, `house_map`, `usage`, `list_skills`, `get_skill`, `memory_list`,
 `memory_read`, `memory_write`, `memory_delete`, `behavior_log`, `log_run` op=record, `house_rules` op=list, and
-`routine` for the ones they made. Every other tool needs an administrator. A member's `act` also goes through Home Assistant's own permission check on
+`routine` for the ones they made. A guest may call `act`, `house_map`, `list_skills`, `get_skill` and `routine` for
+the ones they made. Every other tool needs an administrator. A member's `act` also goes through Home Assistant's own permission check on
 their account, as Assist's calls do.
 
 **House rules.** Tell your agent what is only yours to do, the way you'd tell a person:
