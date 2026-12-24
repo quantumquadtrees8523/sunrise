@@ -5,7 +5,8 @@ Who is asking, in Home Assistant's own terms (`role`):
 - admin: a signed-in administrator. Every tool, within the rules below.
 - member: a signed-in non-administrator whom Home Assistant lets control things (Settings -> People, not
   an administrator). The same as Assist would do for them: switch what's exposed (`act`), and read what's
-  exposed (house_map, usage, skills, memory, its history). They may write memory files that are theirs or
+  exposed (house_map, usage, skills, memory, its history). They may make routines, and see, change and
+  remove the ones they made (routines.theirs). They may write memory files that are theirs or
   the household's (house.md, log.md, playbooks/...), never another person's (owner.md, reply-style.md,
   `*-<their first name>.md`, `people/<first name>/...`). Everything else needs an administrator.
 - guest: a signed-in account Home Assistant lets only read (a read-only user), or one it doesn't know. It
@@ -19,8 +20,9 @@ The rules for everyone:
   assistants -> Expose), the same list Assist's own tools follow, and, for a signed-in non-administrator,
   Home Assistant's own permission to control it. An action Home Assistant keeps for administrators
   (restart, reload, ...) stays theirs.
-- Changing the house's setup (routines, names, rooms, device fixes, adding devices, undo, checkpoints,
-  updates, skills) needs a signed-in administrator.
+- Changing the house's setup (names, rooms, device fixes, adding devices, undo, checkpoints, updates, skills,
+  other people's routines) needs a signed-in administrator.
+- House rules (rules.py): what an administrator said only administrators may do is refused to everyone else.
 - Reading: by default an administrator's and a speaker's read tools also see things that aren't exposed,
   so diagnosis can say why something dropped off. The owner can turn that off in Sunrise's options
   (CONF_READ_UNEXPOSED). A member or guest always sees only what's exposed.

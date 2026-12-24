@@ -15,7 +15,14 @@ suggestion while it carries the label: op=keep takes the label off, op=dismiss r
 
 A suggestion has to bring things together (owner, 2026-11-29: "automations should bring together multiple
 devices so that the user sees the sheer power of automation"): op=suggest refuses a routine that names
-fewer than two things (`brings_together`). A routine someone asks for (op=save) can be as small as they like."""
+fewer than two things (`brings_together`). A routine someone asks for (op=save) can be as small as they like.
+
+A member of the household, not an administrator, makes routines too (`theirs`; owner, 2026-12-24: "let them simply use
+it and build on top of it themselves"). They see, change, try and remove their own and nobody else's, each says in its
+description who made it, and one may only do what they could do by asking: things that are exposed and that Home
+Assistant lets them control, one by one, never a lock, alarm or garage door, and nothing the house rules (rules.py)
+keep for administrators. A routine runs when nobody is there to ask, so what it may be made of is a short list, not
+everything Home Assistant has."""
 
 from __future__ import annotations
 
@@ -27,7 +34,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
-from .house import _record, guarded, nearest
+from .house import TARGET_KEYS, _record, guarded, named, nearest
 from .store import Store
 
 DOMAIN = "automation"
@@ -213,7 +220,7 @@ def _is_suggestion(hass: HomeAssistant, rid: Any, row: dict[str, Any] | None) ->
     return str(rid).startswith(SUGGESTION) and row is not None and (row.get("initial_state") is False or _labelled(hass, str(rid)))
 
 
-async def _suggest(hass: HomeAssistant, store: Store, config: Any, allowed, live: bool = False) -> dict[str, Any]:
+async def _suggest(hass: HomeAssistant, store: Store, config: Any, allowed, live: bool = False, kept=None) -> dict[str, Any]:
     """Save a routine labelled Suggested, with no yes: switched off (inert), or with live=True running at once.
     Never anything guarded, audible or not exposed, either way."""
     if not isinstance(config, dict) or not (config.get("alias") or "").strip():
@@ -238,6 +245,8 @@ async def _suggest(hass: HomeAssistant, store: Store, config: Any, allowed, live
         why = "it asks something of a device that device can't do"
     elif hidden:
         why = "it switches things the owner hasn't exposed to voice assistants"
+    elif kept and (rule := next((w for e in acted if (w := kept(e, None, True))), None)):
+        why = rule
     elif not acted:
         why = "it doesn't switch anything"
     elif brings_together(hass, config) < 2:
@@ -267,7 +276,109 @@ async def _suggestion_row(hass: HomeAssistant, rid: str) -> dict[str, Any]:
     return row
 
 
-async def routine(hass: HomeAssistant, store: Store, a: dict[str, Any], allowed=None) -> dict[str, Any]:
+# --- a member's own routines ----------------------------------------------------------------------
+
+MAKERS = "routine_makers"  # the store's key: {routine id: the id of the member who made it}
+PARTS = frozenset({"alias", "description", "triggers", "trigger", "conditions", "condition", "actions", "action", "mode", "max"})
+STARTS = frozenset({"state", "numeric_state", "time", "time_pattern", "sun", "zone"})  # and light.turned_on and the like
+MAY_RUN = frozenset({"light", "switch", "fan", "media_player", "climate", "cover", "scene", "script", "vacuum", "humidifier", "input_boolean"})
+NOT_THEIRS = frozenset({"event", "device_id", "scene", "variables", "set_conversation_response", "trigger_variables", "use_blueprint"})
+
+
+def _why_not(hass: HomeAssistant, config: Any, *, person: str, allowed, permitted, kept) -> str | None:
+    """Why a member can't have this routine, or None when they can."""
+    from .rules import touches  # noqa: PLC0415
+
+    if not isinstance(config, dict):
+        return None  # routine() says what a config is
+    if extra := sorted(set(config) - PARTS - {"id"}):
+        return f"a member's routine is made of triggers, conditions and actions; {extra[0]} needs an administrator"
+
+    def seen(eid: str) -> bool:
+        """Exposed, or the person themself: "when I come home" is theirs to use."""
+        state = hass.states.get(eid)
+        return state is None or allowed(eid) or eid.startswith(("sun.", "zone.")) or (eid.startswith("person.") and state.attributes.get("user_id") == person)
+
+    def walk(v: Any) -> str | None:
+        if isinstance(v, list):
+            return next((why for x in v if (why := walk(x))), None)
+        if isinstance(v, str):
+            return "templates need an administrator" if "{{" in v or "{%" in v else None
+        if not isinstance(v, dict):
+            return None
+        start = v.get("trigger") if isinstance(v.get("trigger"), str) else v.get("platform")
+        steps = NOT_THEIRS - {"event"} if isinstance(start, str) else NOT_THEIRS  # "event" in a trigger is sunset, or arriving
+        if (bad := next((k for k in v if k in steps), None)) or (bad := next((k for k in v if k in TARGET_KEYS - {"entity_id"}), None)):
+            return f"it uses {bad}, which needs an administrator; name each thing by its entity id, and switch it with an action like light.turn_on"
+        if isinstance(start, str) and start not in STARTS and "." not in start:
+            return f"a routine that starts from {start} needs an administrator"
+        if hidden := [e for e in _things(v) if not seen(e)]:
+            return f"{hidden[0]} isn't exposed to voice assistants, so it can't be used here"
+        does = v.get("action") if isinstance(v.get("action"), str) else v.get("service")
+        if isinstance(does, str) and (why := may(does, v)):
+            return why
+        return next((why for x in v.values() if (why := walk(x))), None)
+
+    def may(does: str, step: dict[str, Any]) -> str | None:
+        if does.partition(".")[0] not in MAY_RUN:
+            return f"{does} needs an administrator; a member's routine switches things ({', '.join(sorted(MAY_RUN))})"
+        if not (acted := set(_things(step)) | named(hass, step.get("data") or {})):
+            return f"{does} has to name the things it switches"
+        for eid in sorted(acted):
+            if hass.states.get(eid) is None:
+                continue  # routine() says what's missing, with the nearest
+            if not allowed(eid):
+                return f"{eid} isn't exposed to voice assistants, so it can't be used here"
+            if permitted is not None and not permitted(eid):
+                return f"Home Assistant doesn't let this account switch {eid}"
+            if any(guarded(hass, e) for e in touches(hass, eid)):
+                return "a routine that moves a lock, an alarm or a garage door needs an administrator"
+            if why := kept(eid, None, True):
+                return why
+        return None
+
+    return walk({k: v for k, v in config.items() if k not in ("id", "alias", "description")})
+
+
+async def theirs(hass: HomeAssistant, store: Store, a: dict[str, Any], *, person: str, name: str, allowed, permitted, rules) -> dict[str, Any]:
+    """What `routine` does for a member of the household."""
+    op, rid = a.get("op") or "list", (a.get("id") or "").strip()
+    makers = await hass.async_add_executor_job(store.get, MAKERS, {})
+    if op == "list":
+        every = (await routine(hass, store, {"op": "list"}))["routines"]
+        own = [r for r in every if makers.get(r["id"]) == person]
+        return {"routines": own, "count": len(own), "note": "Only the ones this person made. The house has others, which an administrator looks after."}
+    if rid and makers.get(rid) != person:
+        raise HomeAssistantError("they didn't make that routine, so only whoever did or an administrator can look at it or change it")
+    if op in ("save", "check") and (why := rules.no_routines()):
+        return {"ok": False, "saved": False, "why": why}
+    if op in ("save", "check", "try"):
+        config = a.get("config")
+        if op == "try":
+            rows = await hass.async_add_executor_job(_read, hass.config.path(FILE))
+            config = {k: v for k, v in next((r for r in rows if r.get("id") == rid), {}).items() if k != "initial_state"}
+        if why := _why_not(hass, config, person=person, allowed=allowed, permitted=permitted, kept=rules.why):
+            return {"ok": False, **({"ran": False} if op == "try" else {"saved": False}), "why": why}
+        if op == "save" and isinstance(config, dict) and (made := f"Made by {name}.") not in str(config.get("description") or ""):
+            a = {**a, "config": {**config, "description": f"{config.get('description') or ''} {made}".strip()}}
+    out = await routine(hass, store, a, allowed=allowed, by=name)
+    if op == "save" and out.get("saved"):
+        def claim() -> None:
+            store.put(MAKERS, {**store.get(MAKERS, {}), out["id"]: person})
+
+        await hass.async_add_executor_job(claim)
+    return out
+
+
+async def made_by_members(hass: HomeAssistant, store: Store) -> list[dict[str, Any]]:
+    """Every routine a member made, with the things it switches."""
+    makers = await hass.async_add_executor_job(store.get, MAKERS, {})
+    rows = await hass.async_add_executor_job(_read, hass.config.path(FILE)) if makers else []
+    return [{"id": r["id"], "alias": r.get("alias"), "acts_on": sorted(named(hass, r.get("actions") or r.get("action") or []))}
+            for r in rows if r.get("id") in makers]
+
+
+async def routine(hass: HomeAssistant, store: Store, a: dict[str, Any], allowed=None, kept=None, by: str | None = None) -> dict[str, Any]:
     op = a.get("op", "list")
     rid = (a.get("id") or "").strip()
     path = hass.config.path(FILE)
@@ -288,7 +399,7 @@ async def routine(hass: HomeAssistant, store: Store, a: dict[str, Any], allowed=
             raise HomeAssistantError(f"no editable routine {rid!r}; use op=list")
         return {"id": rid, "config": row, "entity_id": _entity(hass, rid)}
     if op == "suggest":
-        return await _suggest(hass, store, a.get("config"), allowed, live=bool(a.get("on")))
+        return await _suggest(hass, store, a.get("config"), allowed, live=bool(a.get("on")), kept=kept)
     if op == "keep":
         before = await _suggestion_row(hass, rid)
         after = {k: v for k, v in before.items() if k not in ("id", "initial_state")}
@@ -339,7 +450,7 @@ async def routine(hass: HomeAssistant, store: Store, a: dict[str, Any], allowed=
                            "says yes to exactly this (confirmed=true)"}
         before = await _put(hass, rid, config)
         await _reload(hass, rid)
-        change = await _record(hass, store, op="routine_save", target=rid, before=before, after=config)
+        change = await _record(hass, store, op="routine_save", target=rid, before=before, after=config, **({"by": by} if by else {}))
         eid = _entity(hass, rid)
         st = hass.states.get(eid) if eid else None
         return {"ok": st is not None, "saved": True, "id": rid, "entity_id": eid, "on": bool(st and st.state == "on"),
@@ -353,7 +464,7 @@ async def routine(hass: HomeAssistant, store: Store, a: dict[str, Any], allowed=
         if eid:
             er.async_get(hass).async_remove(eid)
         await _reload(hass, rid)
-        change = await _record(hass, store, op="routine_delete", target=rid, before=before, after=None)
+        change = await _record(hass, store, op="routine_delete", target=rid, before=before, after=None, **({"by": by} if by else {}))
         return {"ok": _entity(hass, rid) is None, "deleted": rid, "change_id": change["id"]}
     if op == "try":
         eid = _entity(hass, rid)

@@ -148,7 +148,8 @@ def _switches(hass: HomeAssistant) -> list:
 # Every tool that changes the house's setup or reaches past what's exposed, with a call that would do it.
 ADMIN_ONLY = [
     ("registry_edit", {"op": "rename", "target": "switch.study_plug", "value": "Desk plug"}),
-    ("routine", {"op": "list"}), ("routine", {"op": "save", "config": {"alias": "x", "triggers": [], "actions": []}}),
+    ("routine", {"op": "keep", "id": "suggestion_x"}), ("house_rules", {"op": "add", "words": "Only I do this"}),
+    ("house_rules", {"op": "remove", "id": "x"}),
     ("routine", {"op": "suggest", "config": {"alias": "x", "triggers": [], "actions": []}}),
     ("discovered", {}), ("discovered", {"op": "accept", "flow_id": "x", "confirmed": True}),
     ("discovered", {"op": "search"}), ("discovered", {"op": "accept_many", "flow_ids": ["x"], "confirmed": True}),

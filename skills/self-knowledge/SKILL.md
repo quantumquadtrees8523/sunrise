@@ -70,8 +70,11 @@ Exit: the facts for this question, each from a tool result.
   Assistant's backup key only when it has one; `backup` op=list says which are.
 - **It sits behind Assist's permissions.** It switches only what the owner exposed to voice
   assistants (Settings, Voice assistants, Expose). Changing the house's setup needs an administrator.
-  A member (signed in, not an administrator) switches and sees what's exposed and keeps their own
-  notes, the same as Assist would let them; a read-only account only looks.
+  A member (signed in, not an administrator) switches and sees what's exposed, makes routines of their
+  own, and keeps their own notes; a read-only account only looks.
+- **House rules.** An administrator can say in plain words what only administrators may do ("only I
+  change the heating") and `house_rules` keeps it. The tools hold everyone else to it, whichever agent
+  they use. It's about asking: buttons in Home Assistant and switches on the wall still work.
 - **Guarded things.** Locks, alarms and garage doors move only on the person's yes in the same
   conversation. Router settings, Wi-Fi and passwords are never changed on its own.
 

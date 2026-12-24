@@ -158,6 +158,15 @@ def guarded(hass: HomeAssistant, entity_id: str) -> bool:
     return domain == "cover" and bool(st and st.attributes.get("device_class") in GUARDED_DEVICE_CLASSES)
 
 
+def named(hass: HomeAssistant, value: Any) -> set[str]:
+    """Every thing of this house that's named anywhere in some data."""
+    if isinstance(value, dict):
+        return named(hass, [*value, *value.values()])
+    if isinstance(value, list | tuple | set):
+        return {eid for v in value for eid in named(hass, v)}
+    return {eid for part in value.split(",") if (eid := part.strip()) and "." in eid and hass.states.get(eid)} if isinstance(value, str) else set()
+
+
 # What `undo` can put back exactly as it was. Never a lock, alarm, garage door or gate (guarded): moving one of those
 # back is a new decision. Nor music: Home Assistant knows what was playing, not where to go on with it.
 PUT_BACK = frozenset({"light", "switch", "fan", "cover", "input_boolean", "input_number", "input_select", "number", "select", "humidifier", "climate"})
@@ -191,7 +200,8 @@ def is_act(change_id: str) -> bool:
 
 
 async def undo_act(hass: HomeAssistant, acts: Acts, change_id: str, *, context: Context | None, cutoff: float = ACT_CUTOFF_S,
-                   allowed: Callable[[str], bool] | None = None, permitted: Callable[[str], bool] | None = None) -> dict[str, Any]:
+                   allowed: Callable[[str], bool] | None = None, permitted: Callable[[str], bool] | None = None,
+                   kept: Callable[..., str | None] | None = None) -> dict[str, Any]:
     """Put what one action changed back as it was: on or off, brightness, color, position. Then read each back."""
     if (row := acts.find(change_id)) is None:
         raise HomeAssistantError("nothing was switched in the last hour that can be put back" if change_id == LAST else
@@ -199,7 +209,7 @@ async def undo_act(hass: HomeAssistant, acts: Acts, change_id: str, *, context: 
     if row["undone"]:
         return {"ok": True, "changed": False, "note": "already undone"}
     was = [st for st in row["before"] if hass.states.get(st.entity_id) and (allowed is None or allowed(st.entity_id))
-           and (permitted is None or permitted(st.entity_id))]
+           and (permitted is None or permitted(st.entity_id)) and (kept is None or not kept(st.entity_id))]
     if not was:
         raise HomeAssistantError("none of those things may be switched by this person any more; nothing was done")
 
@@ -226,12 +236,13 @@ async def undo_act(hass: HomeAssistant, acts: Acts, change_id: str, *, context: 
 async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dict[str, Any] | None, *,
               context: Context | None, confirmed: bool = False, cutoff: float = ACT_CUTOFF_S,
               allowed: Callable[[str], bool] | None = None, permitted: Callable[[str], bool] | None = None,
-              acts: Acts | None = None) -> dict[str, Any]:
+              kept: Callable[..., str | None] | None = None, acts: Acts | None = None) -> dict[str, Any]:
     """Perform one action on some things, then read each back: CHECKED, NOT CONFIRMED or UNREACHABLE.
     `allowed` is the exposure check (access.py): a thing it says no to is NOT EXPOSED and isn't tried.
     `permitted` is Home Assistant's own permission for the person asking to control it (access.controls):
     a thing it says no to is NOT ALLOWED and isn't tried. An action Home Assistant keeps for administrators
-    comes back NOT ALLOWED too."""
+    comes back NOT ALLOWED too. `kept` is the house rules (rules.py): a thing it has a reason for is ADMIN ONLY
+    and isn't tried."""
     data = dict(data or {})
     domain, _, service = (action or "").partition(".")
     if not domain or not service or not hass.services.has_service(domain, service):
@@ -240,6 +251,8 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
         raise HomeAssistantError("name the things to act on in entity_ids (from house_map); nothing was done")
     if smuggled := sorted(TARGET_KEYS & set(data)):
         raise HomeAssistantError(f"name the things in entity_ids, not in data ({', '.join(smuggled)}); nothing was done")
+    if kept and (why := next((w for eid in named(hass, data) if (w := kept(eid, action))), None)):  # say, speakers to join
+        raise HomeAssistantError(f"nothing was done: {why}")
     rows: list[dict[str, Any]] = []
     todo: list[str] = []
     for eid in dict.fromkeys(entity_ids):
@@ -254,6 +267,8 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
             rows.append({"id": eid, "name": _name(hass, eid), "result": "NOT ALLOWED",
                          "why": "Home Assistant lets this account look at it but not switch it. An administrator "
                                 "can change the account in Settings > People"})
+        elif kept is not None and (why := kept(eid, action)):
+            rows.append({"id": eid, "name": _name(hass, eid), "result": "ADMIN ONLY", "why": why})
         elif guarded(hass, eid) and not confirmed:
             rows.append({"id": eid, "name": _name(hass, eid), "result": "REFUSED",
                          "why": "locks, alarms and garage doors move only after the person says yes in this conversation (confirmed=true)"})
@@ -503,11 +518,11 @@ async def changes(hass: HomeAssistant, store: Store, limit: int = 20) -> dict[st
     rows = await hass.async_add_executor_job(store.rows, "changes")
     out = [{"change_id": r.get("id"), "when": r.get("ts"), "what": r.get("op"), "target": r.get("target"),
             "before": r.get("before") if not isinstance(r.get("before"), dict) else r["before"].get("alias") or r["before"].get("entity_id"),
-            "undone": bool(r.get("undone"))} for r in rows[-max(1, min(limit, 100)):]]
+            **({"by": r["by"]} if r.get("by") else {}), "undone": bool(r.get("undone"))} for r in rows[-max(1, min(limit, 100)):]]
     return {"changes": out[::-1], "count": len(rows), "note": "undo takes a change_id; skills and memory have their own history tools"}
 
 
-async def undo(hass: HomeAssistant, store: Store, change_id: str) -> dict[str, Any]:
+async def undo(hass: HomeAssistant, store: Store, change_id: str, rules: Any = None) -> dict[str, Any]:
     rows = await hass.async_add_executor_job(store.rows, "changes")
     row = next((r for r in rows if r.get("id") == change_id), None)
     if not row:
@@ -548,6 +563,8 @@ async def undo(hass: HomeAssistant, store: Store, change_id: str) -> dict[str, A
         from .routines import undo_routine  # noqa: PLC0415
 
         await undo_routine(hass, row)
+    elif op in ("rule_add", "rule_remove") and rules is not None:
+        await rules.put_back(row)
     else:
         raise HomeAssistantError(f"can't undo {op}")
     row["undone"] = time.time()

@@ -8,7 +8,7 @@ These skills assume the Sunrise integration's tools, reached through Home Assist
 Server (endpoint `/api/mcp/sunrise`). Their names are `house_map`, `act`, `audit`,
 `diagnose_device`, `fix_device`, `registry_edit`, `discovered`, `routine`, `changes`, `undo`, `backup`, `update`, `network_check`, `usage`,
 `list_skills`, `get_skill`, `skill_update`, `memory_list`, `memory_read`, `memory_write`, `memory_delete`,
-`behavior_log`, `behavior_revert`, `log_run`. When several of Home Assistant's APIs are combined, the same tools appear
+`behavior_log`, `behavior_revert`, `log_run`, `house_rules`. When several of Home Assistant's APIs are combined, the same tools appear
 with a prefix, such as `sunrise__house_map`.
 
 No integration? Use what you have (HA's own MCP tools, ha-mcp, the REST API) and keep every rule
