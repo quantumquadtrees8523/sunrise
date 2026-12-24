@@ -31,7 +31,7 @@ It works out of the box, and you can change every part of it. It's free and open
 | `custom-cards` | "make me a dashboard", "add a card for the lights": the house's own dashboards from a card library in its look, catalog first, stock dashboards untouched; tested, checked on a real device, undoable | only to install the build tools the first time |
 | `music-assistant` | "play my workout playlist in the kitchen", "move the music to the living room", "pause the music": picks each room's right player, plays from your music service with read-back, moves rooms without restarting the song, fixes the usual breakages (lost sign-in after an update, a service not added), and remembers what worked | only to reach your music service |
 | `match-my-style` | "match my style", "shorter answers", "you're too wordy": measures how you write to the agent (length, tone, formatting), keeps a reply-style note in memory whose first line every agent sees on every turn, so replies match you; re-runs weekly when a layer on top schedules it, and changes the note only when your style really moves | no |
-| `undo` | "what did you change?", "put it back": lists recent changes and undoes them, smallest step first | no |
+| `undo` | "what did you change?", "put it back": lists recent changes and undoes them, smallest step first; "undo that" puts lights back exactly as they were | no |
 | `explain` | "what's an SSH key?", "what does that mean?": what it is with an everyday comparison, why it matters in your house right now, what you'd see or do, whether it's safe to ignore; then back to whatever you were doing | only to look the idea up |
 | `build-a-skill` | "make this repeatable": builds a skill from a request or from work just done, your way, tested | no |
 
@@ -138,8 +138,8 @@ Sunrise sits behind Home Assistant's own permissions and never changes them:
 - **Switching things:** `act` works only on what you've exposed to voice assistants (Settings → Voice
   assistants → Expose), the same list Assist follows, whoever is asking. Anything else comes back NOT
   EXPOSED, untried. Locks, alarms and garage doors also need the person's yes in the conversation.
-- **Changing the setup** (routines, names, rooms, device fixes, adding devices, undo, checkpoints,
-  updates, skills) needs someone signed in as an administrator. A voice speaker can't do it, and
+- **Changing the setup** (routines, names, rooms, device fixes, adding devices, undoing one
+  of those, checkpoints, updates, skills) needs someone signed in as an administrator. A voice speaker can't do it, and
   Assist can't either.
 - **Looking:** by default an administrator's read tools can also see things that aren't exposed, read
   only, so diagnosis can say why something stopped working. To turn that off, go to Settings → Devices &
@@ -153,7 +153,7 @@ what's exposed:
 | Who | Can | Can't |
 |---|---|---|
 | **Administrator** (signed in) | everything above | |
-| **Member** (signed in, not an administrator, e.g. a housemate in Console's chat) | switch what's exposed and read it back; see what's exposed (even with the option above on); read the skills and memory; keep notes that are theirs or the household's (`house.md`, `log.md`, `reply-style-<their first name>.md`) | anything not exposed; another person's notes (`owner.md` and `reply-style.md` are the owner's, `…-<first name>.md` and `people/<first name>/` are that person's); the setup (routines, names, rooms, devices, skills, checkpoints, undo, updates); diagnosis, the audit and the network check; an action Home Assistant keeps for administrators (restart, reload) |
+| **Member** (signed in, not an administrator, e.g. a housemate in Console's chat) | switch what's exposed, read it back and undo that; see what's exposed (even with the option above on); read the skills and memory; keep notes that are theirs or the household's (`house.md`, `log.md`, `reply-style-<their first name>.md`) | anything not exposed; another person's notes (`owner.md` and `reply-style.md` are the owner's, `…-<first name>.md` and `people/<first name>/` are that person's); the setup (routines, names, rooms, devices, skills, checkpoints, updates, undoing a change to it); diagnosis, the audit and the network check; an action Home Assistant keeps for administrators (restart, reload) |
 | **Read-only account**, or one Home Assistant doesn't know | see what's exposed, read the skills | switch anything (Home Assistant lets it control nothing), remember anything |
 | **Nobody signed in** (a voice speaker, Home Assistant's own unattended runs) | switch what's exposed, read, keep notes, suggest a routine | change the setup |
 

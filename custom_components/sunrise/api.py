@@ -36,6 +36,7 @@ class Runtime:
     options: dict[str, Any] = field(default_factory=dict)
     calls: deque = field(default_factory=lambda: deque(maxlen=300))
     act_cutoff: float | None = None
+    acts: H.Acts = field(default_factory=H.Acts)  # how things were before the latest actions
     reload_wait: float | None = None
     tally: Any = None  # house.UsageTally, set up in __init__
     heard: Any = None  # listening.Heard, set up in __init__
@@ -97,7 +98,7 @@ async def _house_map(hass, rt, a, ctx):
 async def _act(hass, rt, a, ctx):
     return await H.act(hass, a["action"], list(a.get("entity_ids") or []), a.get("data") or {}, context=ctx.context,
                        confirmed=bool(a.get("confirmed")), allowed=partial(A.exposed, hass, ctx.assistant),
-                       permitted=await A.controls(hass, ctx), **({"cutoff": rt.act_cutoff} if rt.act_cutoff else {}))
+                       permitted=await A.controls(hass, ctx), acts=rt.acts, **({"cutoff": rt.act_cutoff} if rt.act_cutoff else {}))
 
 
 async def _audit(hass, rt, a, ctx):
@@ -124,6 +125,9 @@ async def _discovered(hass, rt, a, ctx):
 
 
 async def _undo(hass, rt, a, ctx):
+    if H.is_act(a["change_id"]):
+        return await H.undo_act(hass, rt.acts, a["change_id"], context=ctx.context, allowed=partial(A.exposed, hass, ctx.assistant),
+                                permitted=await A.controls(hass, ctx), **({"cutoff": rt.act_cutoff} if rt.act_cutoff else {}))
     return await H.undo(hass, rt.store, a["change_id"])
 
 
@@ -375,8 +379,11 @@ SPECS: list[Spec] = [
           _o("confirmed", "the person said yes to exactly this, in this conversation"): bool,
           _o("on", "op=suggest only: true saves the suggestion switched on (live suggestions)"): bool}, CHANGES, _routine,
          setup=lambda a: (a.get("op") or "list") not in ("list", "get", "check", "suggest", "dismiss")),
-    Spec("undo", "Undo a change", "Put back one change made by registry_edit, fix_device, routine or discovered, by its change_id.",
-         {_r("change_id", "from the change's result"): str}, CHANGES_IDEMPOTENT, _undo, setup=True),
+    Spec("undo", "Undo a change", "Put back one change made by act, registry_edit, fix_device, routine or discovered, by its change_id. "
+         "change_id=last: the last thing switched with act, exactly as it was (on or off, brightness, color). For \"undo that\" about lights "
+         "and the like, use this rather than act.",
+         {_r("change_id", "from the change's result, or last"): str}, CHANGES_IDEMPOTENT, _undo,
+         who=lambda a: A.GUEST if H.is_act(str(a.get("change_id") or "")) else A.ADMIN, setup=lambda a: not H.is_act(str(a.get("change_id") or ""))),
     Spec("backup", "Checkpoint Home Assistant", "A checkpoint to go back to if something breaks: a Home Assistant backup kept on "
          "this machine only, never sent anywhere. It holds Home Assistant's configuration (accounts and sign-ins included) and "
          "history, and is encrypted with Home Assistant's backup key when it has one: `encrypted` says whether it is; say so "
