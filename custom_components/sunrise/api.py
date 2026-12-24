@@ -430,7 +430,8 @@ SPECS: list[Spec] = [
          "op=list: the latest ones. Make one before any change that isn't undoable in one step.",
          {_o("op", "create or list"): str}, WRITE, _backup, setup=lambda a: (a.get("op") or "list") != "list"),
     Spec("update", "Update an integration", "Integrations HACS manages (Sunrise, Console, others): op=status lists each one's "
-         "installed version and latest release. op=install target=<name> (version=<x.y.z> to pick one, else the latest) installs it "
+         "installed version and latest release, asking GitHub now; `unchecked` names any it couldn't ask about, which may have a newer "
+         "one. op=install target=<name> (version=<x.y.z> to pick one, else the latest) installs it "
          "through HACS, reads the installed version back, then restarts Home Assistant so it loads (restart=false to skip). "
          "Needs the person's yes to exactly that (confirmed=true). It answers with `previous`: installing that version is the undo.",
          {_o("op", "status or install"): str, _o("target", "the integration's name, e.g. Sunrise"): str,
