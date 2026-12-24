@@ -24,6 +24,7 @@ from homeassistant.helpers.start import async_at_started
 
 from .api import SunriseAPI, Runtime
 from .const import DATA_FOLDER, SHIPPED_SKILLS, VERSION
+from .follow import Follow
 from .guests import Guests, shared
 from .hand import Hand
 from .house import USAGE_DOMAINS, UsageTally
@@ -52,6 +53,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
 
     async def options_changed(_hass: HomeAssistant, changed: SunriseEntry) -> None:
         rt.options = dict(changed.options)  # read on every tool call: no reload needed
+        await rt.follow.set_up()
 
     entry.async_on_unload(entry.add_update_listener(options_changed))
 
@@ -63,6 +65,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
     await hass.async_add_executor_job(hand.load)
     rt.watch = watch = Watch(hass, store)
     await hass.async_add_executor_job(watch.load)
+    rt.follow = follow = Follow(hass, store, hand, rt.rules, lambda: rt.options)
+    await hass.async_add_executor_job(follow.load)
+
+    async def started(_=None) -> None:
+        await follow.set_up()
+
+    entry.async_on_unload(async_at_started(hass, started))  # once the sensors and lights are there
 
     @callback
     def counted(event: Event) -> None:
@@ -79,7 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
             return
         automated = hand.automated(new.context)
         tally.add(new.entity_id, new.state, new.context, new.last_changed, automated)
-        if not automated:
+        if not automated and new.context.id not in hand.ours:  # what Sunrise switched itself is nobody's habit
             heard.change(new.entity_id, new.state, new.context, new.last_changed)
         hand.change(new)  # hand.py: a person's change outranks a routine's for a while
 
@@ -97,6 +106,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
         await hass.async_add_executor_job(heard.save)
         await hass.async_add_executor_job(hand.save)
         await hass.async_add_executor_job(watch.save)
+        await follow.save()
 
     async def look(now) -> None:
         if watch.down:  # reads the house's notes at most every ten minutes, off the event loop
@@ -118,4 +128,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
         await hass.async_add_executor_job(entry.runtime_data.hand.save)
     if entry.runtime_data.watch:
         await hass.async_add_executor_job(entry.runtime_data.watch.save)
+    if entry.runtime_data.follow:
+        await entry.runtime_data.follow.stop()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

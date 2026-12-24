@@ -124,6 +124,12 @@ description, one entry in `changes` (op `routine_adapt`) and a line in `log.md`.
 - An adaptation is the house's best guess too. When editing an Adapted routine for another reason, keep
   its "Sunrise: leave the … alone" step unless the person says otherwise.
 
+## Lights that follow people
+
+"On when I walk in", "off when nobody's there": `routine` op=follow, not a motion routine per room. Alone it says
+which rooms are ready; `on=true` starts it on an administrator's yes. It copies the lamps people use, so a room
+starts once they've lit it. It dims before going off; moving stops that. Pause motion routines on those lights.
+
 ## Phase 5: changing or removing one
 
 - Change: `routine` op=get, edit, then phases 2 to 4 with its id.

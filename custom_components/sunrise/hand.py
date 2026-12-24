@@ -35,7 +35,7 @@ HOLD_S = 2 * 3600  # how long a person's change outranks a routine
 LEARN_DAYS = 14
 ADAPT_DAYS = 3
 ADAPTED_LABEL = "Adapted"
-KEPT_CONTEXTS = 500
+KEPT_CONTEXTS = KEPT_ROWS = 500
 LIGHT_KEPT = ("brightness", "color_temp_kelvin", "hs_color")  # what a light is put back with
 
 
@@ -60,7 +60,7 @@ class Hand:
 
     def save(self) -> None:
         cutoff = time.time() - LEARN_DAYS * 86400
-        self.data["overruled"] = [r for r in self.data["overruled"] if r["at"] >= cutoff]
+        self.data["overruled"] = [r for r in self.data["overruled"] if r["at"] >= cutoff][-KEPT_ROWS:]
         self.store.put("hand", self.data)
 
     # --- whose change is it ---------------------------------------------------------------------
@@ -88,7 +88,8 @@ class Hand:
         run = self.runs.get(context.id)
         return (not run["person"]) if run else bool(context.parent_id and not context.user_id)
 
-    def _person(self, context: Context) -> bool:
+    def by_hand(self, context: Context) -> bool:
+        """Whether a person made this change, themselves or by something they set off."""
         if context.id in self.ours:
             return False
         if run := self.runs.get(context.id):
@@ -106,7 +107,7 @@ class Hand:
         if guarded(self.hass, new.entity_id):
             return
         now = time.time()
-        if self._person(new.context):
+        if self.by_hand(new.context):
             attrs = {k: new.attributes[k] for k in LIGHT_KEPT if new.domain == "light" and new.attributes.get(k) is not None}
             if attrs.get("color_temp_kelvin"):
                 attrs.pop("hs_color", None)

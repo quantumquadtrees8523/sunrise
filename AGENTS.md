@@ -20,5 +20,11 @@ What that asks of a tool here:
   exactly as they were, by whoever may switch them; that is kept in memory and never written down.
 - **It asks for a yes only when it matters:** locks, alarms, garage doors, heating, sound.
 
+**The box is small.** Whatever Sunrise gathers by itself follows "The box is small" in that same file: a cap on
+everything, a circular buffer (`ring.py`) for what never stops arriving, written seldom and only what's new, and what
+falls out offered to the opt-in cloud (`cloud.py`, which nothing implements yet). A new file in the data folder goes
+into `tests/test_small_box.py`, which fills them all and weighs the folder. Not capped yet: the git history of
+skills and memory, which grows only when one of those is edited.
+
 How we work: one branch and one pull request per change, CI is the gate, and a behavior is done only when a
 test proves it. Raise `version` in `custom_components/sunrise/manifest.json` to release.
