@@ -359,6 +359,7 @@ async def test_log_run_scores_lists_and_exports_stripped(hass: HomeAssistant, ho
     assert "10.0.0.220" not in text and "light.kitchen_island_2" not in text and "Kitchen Island 2" not in text
     calls = await call(hass, "log_run", {"op": "calls"})
     assert [c["tool"] for c in calls.data["calls"]][:2] == ["log_run", "log_run"]
+    assert all(c["ms"] >= 0 for c in calls.data["calls"])
 
 
 async def test_non_admin_user_can_read_but_not_change(hass: HomeAssistant, house, hass_read_only_user) -> None:
