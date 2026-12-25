@@ -137,8 +137,9 @@ can be as small as you like.
 
 A merge to `main` that raises the version publishes a release by itself (CI's `release` job, once every
 check passes), and HACS offers it. Any agent an administrator connected (at home, or through Console's
-relay) can then install it: `update` op=status shows each HACS integration's installed version and latest
-release; op=install target=Sunrise, with the person's yes, installs it through HACS, reads the version back
+relay) can then install it: `update` op=status has HACS ask GitHub right away (by itself it looks every two
+days) and shows each HACS integration's installed version and latest release, naming any it couldn't check;
+op=install target=Sunrise, with the person's yes, installs it through HACS, reads the version back
 and restarts Home Assistant. Its answer names `previous`: installing that version is the way back. The first
 install of a Sunrise that has `update` is done once by hand (HACS → Sunrise → Update, then restart).
 
