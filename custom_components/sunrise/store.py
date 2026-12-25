@@ -129,10 +129,20 @@ def _read_json(path: Path, default: Any) -> Any:
         return default
 
 
+LOG_MAX = 2_000_000  # bytes, for each log (what was changed, how skills did)
+
+
 def _write_json(path: Path, data: Any) -> None:
+    """Written only when it says something new: these are saved every few minutes, onto storage that wears."""
+    text = json.dumps(data, indent=1, ensure_ascii=False)
+    try:
+        if path.read_text(encoding="utf-8") == text:
+            return
+    except (OSError, UnicodeDecodeError):
+        pass
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8")
     tmp.replace(path)
 
 
@@ -538,7 +548,23 @@ class Store:
         self.root.mkdir(parents=True, exist_ok=True)
         with (self.root / f"{key}.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            full = f.tell() > LOG_MAX
+        if full:
+            self._let_go(self.root / f"{key}.jsonl")
         return row
+
+    @staticmethod
+    def _let_go(path: Path) -> None:
+        """A log is a circle too: at LOG_MAX the oldest lines go, down to three quarters of it, so it isn't rewritten each time."""
+        lines, size, keep = path.read_bytes().splitlines(keepends=True), 0, []
+        for line in reversed(lines):
+            size += len(line)
+            if keep and size > LOG_MAX * 3 // 4:
+                break
+            keep.append(line)
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_bytes(b"".join(reversed(keep)))
+        tmp.replace(path)
 
     def rows(self, key: str) -> list[dict[str, Any]]:
         try:

@@ -78,6 +78,43 @@ Assistant's logbook has a line. If the same routine keeps doing it to the same t
 **Adapted**, with the reason added to its description and a line in `log.md`. `changes` lists it and `undo`
 puts it back. Never a lock, alarm, garage door or gate.
 
+### Lights that follow people
+
+Off until an administrator turns it on: ask ("have the lights follow us"), or Settings → Devices & services →
+Sunrise → Configure. In every room with a motion or presence sensor and exposed lights:
+
+- **On a little ahead of you.** It learns the ways people walk here. When someone is passing through and it's likely
+  which room is next, that room's lamps glow at a fifth or less, and come up fully once someone is in it. Nobody
+  came: they go out again after 20 seconds.
+- **Off only once you've gone into another room**, never because you're sitting still. First they dim for half a
+  minute; any movement brings them back. If that happens, the room gets more patient. Home alone, the wait before
+  that is 15 seconds; with others home it can't tell who stayed behind, so it's 20 minutes. If nothing has moved
+  for two hours and nobody was seen leaving, it asks in the same way.
+- **The way you had them.** It turns on the lamps people last used there, as bright. A room it has never seen lit it
+  leaves alone, and it turns lights on only when it's dark out (or the room's own light sensor says so).
+- **Your hand wins.** A room switched off with someone in it stays dark until someone switches it on, or morning.
+
+**In some rooms only:** "have the lights follow people, just in the study". Only that room's lights are ever switched,
+and only trips that say something about it are kept. It needs a sensor in at least one room next to it, since
+going into another room is how it knows someone has left. Without one, the lights go off after two hours of no movement.
+
+Any motion sensor with a room works. A Wi-Fi motion sensor with a movement score, like
+[ESPectre](https://github.com/francescopace/espectre), works best. In a made-up home (`tests/simulated_house.py`), it never left someone living
+alone in the dark. With two people it did so between two and eleven times in two weeks, to someone sitting very still, each time after
+dimming first.
+With sensors that hear clearly through every wall it guesses badly, so set their sensitivity room by room. It hasn't
+been measured in a real home yet.
+
+It runs here, with no AI service, and where people walk never leaves the machine. It keeps the last 4,096 trips from
+room to room in a file of 37 kB that never grows, and none of the raw readings.
+
+### What it keeps, and how much
+
+The machine is small, so everything Sunrise gathers by itself has a cap, and the oldest goes first: trips between
+rooms (37 kB), what follows what (10,000 times), who switches what (500 things), the change log and the run log
+(2 MB each). It saves every ten minutes, and only what changed. Your memory files and skills are yours: each is
+size-capped, and every edit stays in their git history.
+
 ### It notices what stopped answering
 
 Home Assistant marks a thing unavailable the moment it misses a beat, and most of those are blips. Sunrise
@@ -120,7 +157,7 @@ Plain Markdown in `<config>/sunrise/memory/` that the agent writes and you can o
 
 Served as the **Sunrise** API: `house_map`, `act` (does it, then reads it back: CHECKED / NOT
 CONFIRMED / UNREACHABLE), `audit`, `diagnose_device`, `fix_device`, `registry_edit`, `discovered` (devices Home Assistant
-found: lists every brand it found, also searches for kinds Sunrise has a helper for, and adds those that need only a yes, one or an approved list at a time), `routine` (automations: check, save, try, delete), `changes`, `undo`, `backup` (a local checkpoint), `update` (install a release HACS manages, then restart),
+found: lists every brand it found, also searches for kinds Sunrise has a helper for, and adds those that need only a yes, one or an approved list at a time), `routine` (automations: check, save, try, delete; op=follow for lights that follow people), `changes`, `undo`, `backup` (a local checkpoint), `update` (install a release HACS manages, then restart),
 `network_check`, `usage`, `list_skills`, `get_skill`, `skill_update`, `memory_list`, `memory_read`,
 `memory_write`, `memory_delete`, `behavior_log`, `behavior_revert`, `log_run`. Each declares honest
 read-only / destructive annotations. The API's prompt (the MCP prompt "Sunrise") carries the fixed
@@ -355,7 +392,8 @@ Everything above works on the home network alone. If you also want the model loc
 
 There's one marked seam for a future paid tier (background and proactive work, remote access
 through a relay): `custom_components/sunrise/cloud.py`. It's off by default, nothing turns
-it on in this version, and it never connects. A test checks that.
+it on in this version, and it never connects. A test checks that. Where people
+walk is never offered to it: trips stay on the machine, and the oldest are simply let go.
 
 ## Develop
 
