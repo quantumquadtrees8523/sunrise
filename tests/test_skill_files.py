@@ -144,3 +144,107 @@ def test_every_tool_a_skill_names_exists() -> None:
         text = path.read_text(encoding="utf-8")
         assert not {g for g in gone if g in text}, path
         assert "`suggestions`" not in text, path
+
+
+# The skills that walk a person through something. Each is written for someone who isn't technical.
+FOR_THE_PERSON = ("welcome", "add-a-device", "learn-the-house", "improve-home", "music-assistant", "device-diagnosis",
+                  "wifi-diagnosis", "self-knowledge")
+# A path into Home Assistant's settings ("Settings → Devices & services", "Settings, System, Backups").
+SETTINGS_PATH = re.compile(r"Settings\s*(?:→|->|>|,)\s*[A-Z]")
+# Where one is still written, because leaving it out would be untrue: restoring a checkpoint has no other way,
+# and custom-cards is for someone who is building (it says so).
+PATH_IS_NEEDED = {"undo": 1, "custom-cards": 1}
+# A layer's tools the skills may name. They are Console's, and a skill says so each time.
+LAYER_TOOLS = ("connect", "screen", "vault", "search")
+
+
+def _skill(name: str) -> str:
+    return (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", FOR_THE_PERSON)
+def test_a_skill_for_the_person_says_who_they_are_and_sends_them_nowhere(name: str) -> None:
+    text = _skill(name)
+    assert re.search(r"(?:isn't|not) technical", text), "says who it is for"
+    assert not SETTINGS_PATH.search(text), SETTINGS_PATH.search(text).group(0)
+    assert "Devices & services" not in text
+
+
+def test_a_settings_path_is_written_only_where_it_has_to_be() -> None:
+    found = {p.parent.name: len(SETTINGS_PATH.findall(p.read_text(encoding="utf-8"))) for p in SKILLS}
+    assert {name: count for name, count in found.items() if count} == PATH_IS_NEEDED
+    assert "Who this is for" in _skill("custom-cards") and "never ask for it in the chat" in _skill("undo")
+    for shared in ("HOUSE-BASICS.md", "RUBRIC.md"):
+        assert not SETTINGS_PATH.search((ROOT / "skills" / "_shared" / shared).read_text(encoding="utf-8")), shared
+
+
+def test_house_basics_says_who_the_person_is_and_which_screen_to_show() -> None:
+    """Every skill reads it: the person, the screens a layer on top can show in the chat, and the plain
+    words for an agent that has none of them."""
+    basics = (ROOT / "skills" / "_shared" / "HOUSE-BASICS.md").read_text(encoding="utf-8")
+    person = basics.split("## The person", 1)[1].split("## Screens", 1)[0]
+    for words in ("not technical", "can't debug", "one tap or one sentence", "Nobody is sent anywhere"):
+        assert words in person, words
+    screens = " ".join(basics.split("## Screens", 1)[1].split("\n## ", 1)[0].split())
+    assert "They are Console's, not Sunrise's" in screens and "With no such tool" in screens
+    for tool in LAYER_TOOLS:
+        assert f"`{tool}`" in screens, tool
+    assert "Never describe a button, a menu or a screen you have not seen" in screens
+    rubric = (ROOT / "skills" / "_shared" / "RUBRIC.md").read_text(encoding="utf-8")
+    assert "one tap or one sentence" in rubric and "Nobody was sent to a settings page" in rubric
+
+
+def test_a_layers_tool_is_named_as_the_layers_and_with_what_to_do_without_it() -> None:
+    """Sunrise serves none of these, so a skill that names one says whose it is: an agent without Console
+    must not go looking for it."""
+    from custom_components.sunrise.api import SPECS  # noqa: PLC0415
+
+    assert not {s.name for s in SPECS} & set(LAYER_TOOLS)
+    for path in SKILLS:
+        text = path.read_text(encoding="utf-8")
+        assert "web__search" not in text, path
+        for tool in LAYER_TOOLS:
+            for found in re.finditer(f"`{tool}`", text):  # whose it is, said within the few lines before
+                assert "Console" in text[max(0, found.start() - 400) : found.start()], (path.parent.name, tool, found.start())
+
+
+def test_add_a_device_shows_the_setup_screen_instead_of_naming_a_page() -> None:
+    text = _skill("add-a-device")
+    for words in ("`connect`", "`discovered` op=accept", "With no such tool", "never ask for one in the chat", "op=hide"):
+        assert words in text, words
+
+
+def test_improve_home_searches_before_it_reasons_from_memory() -> None:
+    text = _skill("improve-home")
+    assert "Search before you reason from memory" in text
+    assert "A web search tool when there is one (Console's is `search`)" in text
+    assert "from memory and may be out of date" in text
+
+
+def test_music_is_one_sign_in_and_says_what_it_cannot_know() -> None:
+    """Music Assistant is already in the house. The skill asks for no address, port or token, and tells the
+    agent to read the screens it can't know instead of describing them."""
+    text = _skill("music-assistant")
+    assert "## Phase 1: the one step, their Spotify" in text
+    assert "Don't describe Music Assistant's or Spotify's own screens from memory" in text
+    assert "What you don't know, so check instead of asserting" in text
+    assert "Providers" not in text and not re.search(r"\b8095\b|mass\.local", text)
+    # Each action it names is one Home Assistant's own Music Assistant integration serves.
+    for action in re.findall(r"`music_assistant\.([a-z_]+)`", text):
+        assert action in {"play_media", "transfer_queue", "search", "get_queue", "get_library", "play_announcement"}, action
+
+
+def test_welcome_is_one_person_at_a_time_and_can_be_taken_over() -> None:
+    text = _skill("welcome")
+    assert text.count("Keep going, or stop here?") >= 5  # the rule, three stage exits and the words
+    assert "`Onboarding: stage <n> of 4 done, <date>`" in text and "`Onboarding: finished, <date>`" in text
+    assert "No name on this line" in text and "`With: <first name>`" in text
+    assert "**One person onboards at a time**" in text and "take-over" in text and "never start again" in text
+    for stage in ("stage 1, learn the house", "stage 2, bring in what's waiting", "stage 3, one quick win", "stage 4, make it smarter"):
+        assert stage in text, stage
+
+
+def test_diagnosis_switches_a_disabled_thing_back_on_itself() -> None:
+    assert "`registry_edit` op=enable" in _skill("device-diagnosis")
+    wifi = _skill("wifi-diagnosis")
+    assert "the router, only if it comes to that" in wifi and "never assume" in wifi and "A short note" not in wifi.split("## Phase 3", 1)[0]

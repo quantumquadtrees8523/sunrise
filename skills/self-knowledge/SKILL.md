@@ -20,7 +20,10 @@ house's install is the truth. Read what can be read, and use the prose below onl
   that" is a finding, not a guess.
 - Reading only. This skill changes nothing in the house.
 - Say versions, counts and limits only from a tool result in this conversation. No number from memory.
-- Plain words. Tool names, ids and file paths only if the person asks how it works underneath.
+- Plain words, for someone who isn't technical. Tool names, ids, file paths and Home Assistant's
+  name only if the person asks how it works underneath. To them it is their house.
+- An answer never ends in "go to Settings" or "look it up". If a thing needs their hands, say the one
+  thing, and show the screen for it when a tool can (house basics, "Screens").
 - Never show or ask for a password, key or token, not even to explain where one lives.
 
 ## Memory
@@ -54,13 +57,15 @@ Exit: the facts for this question, each from a tool result.
   Any agent can use it: one connected through Home Assistant's MCP Server, or a conversation agent
   inside Home Assistant.
 - **Tools** are the primitives: map the house, act with a read-back, audit, diagnose and fix devices,
-  routines, add discovered devices, rename and place things, checkpoints (backups), undo, memory.
+  routines, add discovered devices, rename and place things, hide a thing or switch it off and back
+  on, checkpoints (backups), undo, memory.
 - **Acting is checked.** `act` reads each thing back and says CHECKED, NOT CONFIRMED or UNREACHABLE.
   Only CHECKED may be called done.
 - **Skills** are repeatable jobs written as steps (`list_skills`, `get_skill`). The owner can edit
   them and add their own; their edits survive updates.
 - **Memory** is plain files the owner can read (`memory_list`). It holds this house's specifics;
-  skills stay general.
+  skills stay general. It never holds a password or a key: a note with one is refused, and the
+  refusal says where it goes instead (a layer's vault when there is one; otherwise it stays with them).
 - **Behavior is versioned.** Every skill or memory change is one commit with a reason
   (`behavior_log`, `behavior_revert`). House changes are separate (`changes`, `undo`).
 - **It stays home.** Sunrise itself makes no internet calls. Everything it keeps is on the box, in
@@ -68,8 +73,8 @@ Exit: the facts for this question, each from a tool result.
 - **Checkpoints** are Home Assistant backups on this machine only: its configuration (accounts and
   sign-ins included), Sunrise's memory and skills, and the history. Each is encrypted with Home
   Assistant's backup key only when it has one; `backup` op=list says which are.
-- **It sits behind Assist's permissions.** It switches only what the owner exposed to voice
-  assistants (Settings, Voice assistants, Expose). Changing the house's setup needs an administrator.
+- **It sits behind Assist's permissions.** It switches only what the household shared with voice
+  assistants, which an administrator decides. Changing the house's setup needs an administrator.
   A member (signed in, not an administrator) switches and sees what's exposed, makes routines of their
   own, and keeps their own notes; a guest uses the house the same way and makes routines that go when
   their stay ends, but has no notes; a read-only account only looks.
@@ -80,8 +85,9 @@ Exit: the facts for this question, each from a tool result.
   conversation. Router settings, Wi-Fi and passwords are never changed on its own.
 
 **Product.** What the owner was promised:
-- Ask in plain words; get the real outcome, read back, in plain words.
-- At most three steps for a person at a time, and never a wrong instruction.
+- Ask in plain words; get the real outcome, read back, in plain words. Nothing technical to learn.
+- It does every step it can. What only a person can do is one tap or one sentence, on a screen in
+  the chat when the house has one; at most three steps at a time, and never a wrong instruction.
 - Every change undoable; a checkpoint before anything that isn't undoable in one step.
 - It suggests and never decides; it remembers what they told it and says where that is kept.
 
@@ -93,8 +99,11 @@ the house, its own switches and tools. Sunrise doesn't know that product's facts
 1. Look at the tools you were given for one named `about` (it may carry the layer's name in front).
    If it is there, call it and answer from it. It is that layer's own word about itself: its version,
    its plan and what is used, its switches, what its chat can and can't do and where to go instead.
-2. Use the layer's other tools for what they are for (music, dashboards and the like) before saying
-   a thing can't be done.
+2. Use the layer's other tools for what they are for before saying a thing can't be done. Console's,
+   when they are in your list: setting up a device or a service with its questions shown in the chat
+   (`connect`), a device's or an app's settings shown in the chat (`screen`), a place for keys the
+   model never sees (`vault`), looking things up (`search`), music, dashboards. Each tool's own
+   description is the truth about it; this list is not.
 3. No such tool: this is Sunrise alone. Say what Sunrise does, and that anything about a product
    around it is a question for that product.
 
@@ -104,7 +113,7 @@ the house, its own switches and tools. Sunrise doesn't know that product's facts
    missing in one sentence, and the nearest thing that works.
 2. **What can't you do?** From this conversation's tools, the honest list is usually: use a web
    browser, open the router's own pages, run commands on the box, install software, see or type a
-   password. If a layer on top offers a handoff for those, use it rather than leaving the person there.
+   password. If a layer on top has a tool for one of those, use it rather than leaving the person there.
 3. **How does it work / where is it kept?** Two or three sentences from Phase 2 or the layer's
    `about`, in the owner's words, then offer the longer version (`explain` for a single idea).
 4. **Which version?** From `house_map` and the layer's `about`, never from this file.

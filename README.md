@@ -21,19 +21,27 @@ It works out of the box, and you can change every part of it. It's free and open
 
 | Skill | Use it when | Needs the internet? |
 |---|---|---|
-| `welcome` | right after install, or "get started": learns the house, adds and names the devices Home Assistant found or left without a room (one list to correct), makes one routine with you to show how asking works, then looks for what would help most if you want; asks "keep going, or stop here?" after each step and picks up where you stopped | only if an idea in the last step uses a cloud service |
+| `welcome` | right after install, or "get started": learns the house, adds and names the devices Home Assistant found or left without a room (one list to correct), makes one routine with you to show how asking works, then looks for what would help most if you want; asks "keep going, or stop here?" after each step and picks up where you stopped. One administrator at a time; another can take over an unfinished one from the stage it reached | only if an idea in the last step uses a cloud service |
 | `learn-the-house` | first run, or "get to know my house": reads Home Assistant, asks at most five questions, fills memory, shows what it now knows | no |
-| `add-a-device` | "I bought a new light": identifies it, gives you the pairing steps, names it, puts it in its room, tests it | only to look up the device |
+| `add-a-device` | "I bought a new light": identifies it, sets it up as far as it can, shows you the one sign-in or code it needs on a screen in the chat (when a layer on top has one), names it, puts it in its room, tests it | only to look up the device |
 | `routines` | "do X when Y": restates it, checks it, saves it, runs it once to test, puts things back; change or remove one the same way. It can also suggest routines from how the house is used: each suggestion is labelled "Suggested" and saved switched off (it runs only when someone taps it) or, when the owner asked for live suggestions, switched on; it becomes an ordinary routine once kept. Evidence includes what the house heard: a door, motion sensor or person changed and someone switched a thing by hand right after | no |
 | `device-diagnosis` | a device can't be reached, is flaky, slow or wrong: finds the failing layer, fixes what software can, and looks at the hardware if you allow a camera or send a photo | only to look up the device |
-| `wifi-diagnosis` | devices keep dropping or won't come back: measures, reads the router with you signed in, fixes in order | only to look up your router and devices |
-| `improve-home` | "how could my home be smarter?": at most five ideas, each with evidence from your house; builds the ones you pick; never pitches the same idea twice | only for ideas that use a cloud service |
+| `wifi-diagnosis` | devices keep dropping or won't come back: measures, fixes what the house can from its side, and only then the router: a switch-off-and-on, a read with you signed in if you know your way around it, or a short note for whoever looks after your Wi-Fi | only to look up your router and devices |
+| `improve-home` | "how could my home be smarter?": at most five ideas, each with evidence from your house; searches what others have built before it reasons from memory, when it has a web search tool; builds the ones you pick; never pitches the same idea twice | only for ideas that use a cloud service |
 | `custom-cards` | "make me a dashboard", "add a card for the lights": the house's own dashboards from a card library in its look, catalog first, stock dashboards untouched; tested, checked on a real device, undoable | only to install the build tools the first time |
-| `music-assistant` | "play my workout playlist in the kitchen", "move the music to the living room", "pause the music": picks each room's right player, plays from your music service with read-back, moves rooms without restarting the song, fixes the usual breakages (lost sign-in after an update, a service not added), and remembers what worked | only to reach your music service |
+| `music-assistant` | "play my workout playlist in the kitchen", "connect my Spotify", "move the music to the living room": for a house where Music Assistant is already set up. The one step that is yours is signing in to your music service; then it picks each room's right player, plays with read-back, moves rooms without restarting the song, handles the usual breakages, and remembers what worked | only to reach your music service |
 | `match-my-style` | "match my style", "shorter answers", "you're too wordy": measures how you write to the agent (length, tone, formatting), keeps a reply-style note in memory whose first line every agent sees on every turn, so replies match you; re-runs weekly when a layer on top schedules it, and changes the note only when your style really moves | no |
 | `undo` | "what did you change?", "put it back": lists recent changes and undoes them, smallest step first; "undo that" puts lights back exactly as they were | no |
 | `explain` | "what's an SSH key?", "what does that mean?": what it is with an everyday comparison, why it matters in your house right now, what you'd see or do, whether it's safe to ignore; then back to whatever you were doing | only to look the idea up |
 | `build-a-skill` | "make this repeatable": builds a skill from a request or from work just done, your way, tested | no |
+
+**Who the skills are written for.** Someone who isn't technical, doesn't want to learn how a home system is
+wired and can't debug one. The agent does every step it can; what only a person can do (a sign-in, a button on a
+device, a yes) is one tap or one sentence, and nobody is sent to a settings page or asked to type an address, a
+port or a key. Sunrise has no screens of its own: where a layer on top can show one inside the chat (Console's
+`connect`, `screen`, `vault` and `search`), the skills name it, and say in plain words what to do without it.
+The skills never describe a maker's own screens from memory; they tell the agent to read what is in front of the
+person, or to say it isn't sure.
 
 **Building blocks.** The tools are the shared primitives: map the house, act with read-back,
 diagnose, routines, checkpoint, undo, memory. The skills are repeatable jobs built on them. A

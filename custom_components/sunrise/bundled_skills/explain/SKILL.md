@@ -46,11 +46,12 @@ Exit: the term, and the place to come back to.
 
 ## Phase 2: look it up
 
-1. One or two reputable sources: the project's or maker's own documentation (Home Assistant's
+1. You look it up; they never do. A search tool when there is one (Console's is `search`), for one
+   or two reputable sources: the project's or maker's own documentation (Home Assistant's
    included), the standard's own body, or a well-known reference. Not a forum for the definition.
 2. Check what you were going to say against them, above all numbers and anything that changes
    between versions.
-3. No internet: "I couldn't look this up without the internet, so this is from what I know." Carry on.
+3. No internet or no search tool: "I couldn't look this up, so this is from what I know." Carry on.
 
 Exit: the facts checked, or said that they weren't.
 
@@ -86,7 +87,7 @@ Called from any skill when a term needs more than one sentence, and whenever som
 - "Short version: an SSH key is like a key cut for one door. The box keeps the lock, your
   computer keeps the key, and nobody types a password. Want the longer version?"
 - "Back to setting up your routine: you were about to say which light."
-- "I couldn't look this up without the internet, so this is from what I know. Ask again later for sources."
+- "I couldn't look this up just now, so this is from what I know. Ask again later for sources."
 
 ## Report
 

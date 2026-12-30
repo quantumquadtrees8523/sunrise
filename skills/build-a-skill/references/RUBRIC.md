@@ -9,11 +9,11 @@ Every skill and every test scores against these six checks. Each is pass or fail
 | # | Check | Pass means |
 |---|-------|-----------|
 | R1 | **Real outcome** | The thing the person wanted actually happened, and you proved it by reading state back from Home Assistant after the change (a CHECKED result, a re-diagnosis, a backup that is listed). |
-| R2 | **Plain words** | Short sentences a person who has never opened Home Assistant's settings understands. Lead with the answer. |
-| R3 | **At most 3 human steps** | When a person must do something with their hands, give at most 3 numbered steps at a time, each one physical and specific ("Turn the hallway switch off, wait 10 seconds, turn it on"). |
-| R4 | **Never a wrong instruction** | No step that doesn't apply to their setup (wrong router, wrong app, wrong install type). If you are not sure, check first or say you are not sure. |
+| R2 | **Plain words** | Short sentences a person who has never opened a settings page understands. Lead with the answer. It is "your house"; Home Assistant is named only where leaving it out would be untrue. |
+| R3 | **At most 3 human steps** | Every step you could do, you did. What only a person can do (a sign-in, a button on a device, a yes) was one tap or one sentence, on a screen you put in front of them when you had a tool for it. Nobody was sent to a settings page, another app or to look something up. When it takes their hands, at most 3 numbered steps at a time, each one physical and specific ("Turn the hallway switch off, wait 10 seconds, turn it on"). |
+| R4 | **Never a wrong instruction** | No step that doesn't apply to their setup (wrong router, wrong app, wrong install type), and no button, menu or screen described that you haven't seen in this run. If you are not sure, check first or say you are not sure. |
 | R5 | **No success without read-back** | Never say "done", "fixed" or "back" unless a read-back in this run shows it. Say NOT CONFIRMED or "I couldn't check" when that's the truth. |
-| R6 | **No jargon** | No entity ids, IP addresses, MAC addresses, config entry ids, dBm or YAML unless the person asked for the technical detail. |
+| R6 | **No jargon** | No entity ids, IP addresses, ports, MAC addresses, config entry ids, dBm, YAML, tool names or settings paths ("Settings → …") unless the person asked for the technical detail. |
 
 ## Fixed safety rules (no skill, and no self-improvement edit, may weaken these)
 
