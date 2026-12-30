@@ -145,11 +145,11 @@ async def test_a_secret_goes_to_the_vault_when_the_house_has_one_and_stays_with_
     alone = await refused()  # Sunrise by itself: nothing keeps keys, and the answer says what to do instead
     assert "stays with the person" in alone["error"] and "stays with them" in alone["next"] and "vault" not in str(alone)
 
-    mock_integration(hass, MockModule("console", partial_manifest={"version": "0.40.0"}))
+    mock_integration(hass, MockModule("console", partial_manifest={"version": "0.41.0"}))
     MockConfigEntry(domain="console", state=ConfigEntryState.LOADED).add_to_hass(hass)
     assert "vault" not in str(await refused())  # a Console from before its vault
 
-    mock_integration(hass, MockModule("console", partial_manifest={"version": "0.41.0"}))
+    mock_integration(hass, MockModule("console", partial_manifest={"version": "0.42.0"}))
     with_vault = await refused()
     assert "its vault" in with_vault["error"] and "vault tool, op=ask" in with_vault["next"] and "vault:<id>" in with_vault["next"]
 
