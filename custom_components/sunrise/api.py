@@ -383,9 +383,12 @@ SPECS: list[Spec] = [
          "today; host optional: found by searching the network); keeps the old address for undo. Never the router, Wi-Fi or passwords.",
          {_r("op", "reload_entry or update_host"): str, _r("target", "device_id from diagnose_device"): str,
           _o("host", "update_host: the new address"): str}, CHANGES, _fix, setup=True),
-    Spec("registry_edit", "Rename or move a thing", "One undoable registry change: op=rename (value=new name), op=set_area (value=room), "
-         "op=create_area (value=room name), op=remove_entity (only a leftover whose setup was deleted). Returns change_id for undo.",
-         {_r("op", "rename, set_area, create_area or remove_entity"): str, _o("target", "entity id or device id"): str,
+    Spec("registry_edit", "Rename, move, hide or switch off a thing", "One undoable registry change: op=rename (value=new name), op=set_area (value=room), "
+         "op=create_area (value=room name), op=remove_entity (only a leftover whose setup was deleted). For one entity (never a whole "
+         "device): op=disable takes it out of the house until op=enable (`used_by` names the routines that lose it; an enabled one "
+         "answers again only at `starts`), op=hide keeps it working but off the house's screens and lists until op=show. "
+         "Returns change_id for undo.",
+         {_r("op", "rename, set_area, create_area, remove_entity, enable, disable, hide or show"): str, _o("target", "entity id or device id"): str,
           _o("value", "the new name or the room"): str}, CHANGES, _registry_edit, setup=True),
     Spec("discovered", "Devices Home Assistant found", "Devices Home Assistant discovered on the network that nobody added yet. "
          "op=list: each one's integration, the name, model or address Home Assistant shows, how it was found, and what it needs "

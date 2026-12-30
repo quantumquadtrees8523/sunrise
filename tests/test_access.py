@@ -65,12 +65,15 @@ async def test_a_voice_speaker_switches_things_but_never_changes_the_setup(hass:
     res = await call(hass, "act", {"action": "switch.turn_off", "entity_ids": ["switch.study_plug"]}, user_id=SPEAKER)
     assert not res.error and len(calls) == 1
     for tool, args in [("registry_edit", {"op": "rename", "target": "switch.study_plug", "value": "Desk plug"}),
+                       ("registry_edit", {"op": "disable", "target": "switch.study_plug"}),
+                       ("registry_edit", {"op": "hide", "target": "switch.study_plug"}),
                        ("routine", {"op": "save", "config": {"alias": "x", "triggers": [], "actions": []}}),
                        ("backup", {"op": "create"}), ("undo", {"change_id": "c1"}),
                        ("fix_device", {"op": "reload_entry", "target": "x"}), ("discovered", {"op": "accept", "flow_id": "x"})]:
         res = await call(hass, tool, args, user_id=SPEAKER)
         assert res.error and "administrator" in res.data["error"], tool
-    assert er.async_get(hass).async_get("switch.study_plug").name is None
+    plug = er.async_get(hass).async_get("switch.study_plug")
+    assert plug.name is None and plug.disabled_by is None and plug.hidden_by is None
     # Looking is still fine from a speaker.
     for tool, args in [("routine", {"op": "list"}), ("backup", {}), ("discovered", {}), ("house_map", {})]:
         assert not (await call(hass, tool, args, user_id=SPEAKER)).error, tool
@@ -148,6 +151,8 @@ def _switches(hass: HomeAssistant) -> list:
 # Every tool that changes the house's setup or reaches past what's exposed, with a call that would do it.
 ADMIN_ONLY = [
     ("registry_edit", {"op": "rename", "target": "switch.study_plug", "value": "Desk plug"}),
+    ("registry_edit", {"op": "disable", "target": "switch.study_plug"}), ("registry_edit", {"op": "enable", "target": "switch.study_plug"}),
+    ("registry_edit", {"op": "hide", "target": "switch.study_plug"}), ("registry_edit", {"op": "show", "target": "switch.study_plug"}),
     ("routine", {"op": "keep", "id": "suggestion_x"}), ("house_rules", {"op": "add", "words": "Only I do this"}),
     ("house_rules", {"op": "remove", "id": "x"}),
     ("routine", {"op": "suggest", "config": {"alias": "x", "triggers": [], "actions": []}}),
@@ -186,7 +191,8 @@ async def test_a_member_switches_what_is_exposed_reads_it_back_and_changes_no_se
     for tool, args in ADMIN_ONLY:
         res = await call(hass, tool, args, user_id=robin.id)
         assert res.error and "administrator" in res.data["error"], (tool, args, res.data)
-    assert er.async_get(hass).async_get("switch.study_plug").name is None
+    plug = er.async_get(hass).async_get("switch.study_plug")
+    assert plug.name is None and plug.disabled_by is None and plug.hidden_by is None
     # Reading the skills and memory, and logging the run, are hers too.
     for tool, args in [("list_skills", {}), ("get_skill", {"name": "undo"}), ("memory_list", {}), ("behavior_log", {}),
                        ("log_run", {"skill": "undo", "outcome": "ok", "checks": {}})]:

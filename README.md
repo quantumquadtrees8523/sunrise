@@ -156,7 +156,7 @@ Plain Markdown in `<config>/sunrise/memory/` that the agent writes and you can o
 ### Tools
 
 Served as the **Sunrise** API: `house_map`, `act` (does it, then reads it back: CHECKED / NOT
-CONFIRMED / UNREACHABLE), `audit`, `diagnose_device`, `fix_device`, `registry_edit`, `discovered` (devices Home Assistant
+CONFIRMED / UNREACHABLE), `audit`, `diagnose_device`, `fix_device`, `registry_edit` (rename, move, and for one entity: disable, enable, hide, show), `discovered` (devices Home Assistant
 found: lists every brand it found, also searches for kinds Sunrise has a helper for, and adds those that need only a yes, one or an approved list at a time), `routine` (automations: check, save, try, delete; op=follow for lights that follow people), `changes`, `undo`, `backup` (a local checkpoint), `update` (install a release HACS manages, then restart),
 `network_check`, `usage`, `list_skills`, `get_skill`, `skill_update`, `memory_list`, `memory_read`,
 `memory_write`, `memory_delete`, `behavior_log`, `behavior_revert`, `log_run`. Each declares honest
