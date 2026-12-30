@@ -17,16 +17,19 @@ from typing import Any
 
 import probatio as P
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
+from homeassistant.loader import IntegrationNotFound, async_get_integration
 
 from . import access as A
 from . import diagnose as D
 from . import house as H
-from .const import CONF_FOLLOW, CONF_FOLLOW_ROOMS, CONF_READ_UNEXPOSED, DOMAIN, LLM_API_ID, LLM_API_NAME, READ_UNEXPOSED_DEFAULT
+from .const import (CONF_FOLLOW, CONF_FOLLOW_ROOMS, CONF_READ_UNEXPOSED, DOMAIN, LLM_API_ID, LLM_API_NAME, READ_UNEXPOSED_DEFAULT,
+                    VAULT_INTEGRATION, VAULT_SINCE)
 from .net import Net
-from .store import CHECKS, BehaviorError, MemoryError_, SkillError, Store, sanitize, score
+from .store import CHECKS, BehaviorError, MemoryError_, SecretRefused, SkillError, Store, sanitize, score
 
 
 @dataclass
@@ -239,9 +242,33 @@ async def _skill_update(hass, rt, a, ctx):
     return out
 
 
+async def vault_here(hass: HomeAssistant) -> bool:
+    """Whether this house has a place for keys and passwords: Console, new enough to have its vault, set up and running."""
+    if not any(e.state is ConfigEntryState.LOADED for e in hass.config_entries.async_entries(VAULT_INTEGRATION)):
+        return False
+    try:
+        version = (await async_get_integration(hass, VAULT_INTEGRATION)).version
+    except IntegrationNotFound:
+        return False
+    return version is not None and version >= VAULT_SINCE
+
+
+# What the agent does after a note was refused for holding a secret (the refusal itself is in words a person can read).
+SECRET_NEXT = {
+    True: "Don't repeat it. Use the vault tool, op=ask: it shows the person a field to type it into, you never see it, and you get "
+          "vault:<id> to use wherever the value is needed. No vault tool in your list: say it goes under Keys in Console's settings. "
+          "Then write this note again without it.",
+    False: "Don't repeat it, and don't keep it anywhere else. Tell the person in one sentence that it stays with them, wherever they "
+           "keep their passwords. Then write this note again without it: what it is for, and that they have it.",
+}
+SECRET_GONE = "(not kept: it held a secret)"
+
+
 async def _memory(hass: HomeAssistant, rt: Runtime, fn, *args, **kw) -> dict[str, Any]:
     try:
         out = await _job(hass, fn, *args, **kw)
+    except SecretRefused as exc:
+        return {"ok": False, "error": str(exc), "secret": exc.kind, "next": SECRET_NEXT[exc.vault]}
     except (MemoryError_, SkillError, BehaviorError) as exc:
         return {"ok": False, "error": str(exc)}
     if rt.memory_changed:
@@ -280,8 +307,12 @@ async def _not_theirs(hass: HomeAssistant, ctx: llm.LLMContext, name: str) -> di
 async def _memory_write(hass, rt, a, ctx):
     if refused := await _not_theirs(hass, ctx, a["name"]):
         return refused
-    return await _memory(hass, rt, rt.store.memory_write, a["name"], a["text"], author=a.get("author") or "agent",
-                         reason=a.get("reason", ""))
+    rt.store.vault = await vault_here(hass)
+    out = await _memory(hass, rt, rt.store.memory_write, a["name"], a["text"], author=a.get("author") or "agent",
+                        reason=a.get("reason", ""))
+    if out.get("secret"):
+        a["text"] = SECRET_GONE  # these are the arguments the call log keeps (log_run op=calls): never the secret
+    return out
 
 
 async def _memory_delete(hass, rt, a, ctx):
@@ -490,7 +521,7 @@ SPECS: list[Spec] = [
     Spec("memory_write", "Write a memory file", "Create or replace one memory file (the whole text). Use it for what you learned "
          "that will matter next time: the owner's preferences (owner.md), the house's facts (house.md), how a device or system works "
          "(playbooks/<thing>.md), ideas pitched and what they said (suggestions.md), dated runs (log.md). Date each fact. "
-         "Each write is one commit in the behavior history. Secrets are refused. A member (not an administrator) keeps "
+         "Each write is one commit in the behavior history. A secret is refused, and `next` says where it goes instead. A member (not an administrator) keeps "
          "their own notes and the household's, never another person's (owner.md and reply-style.md are the owner's).",
          {_r("name", "lowercase .md, at most two folders deep"): str, _r("text", "the whole file, Markdown"): str,
           _r("reason", "why, in one line"): str, _o("author", "user (the person asked) or agent"): str}, CHANGES, _memory_write, who=A.MEMBER),
@@ -638,6 +669,7 @@ class SunriseAPI(llm.API):
         here = A.asking_from(self.hass, llm_context)
         where = f"\n\nThe person is speaking from a device in {here}: \"the lights\" and the like mean that room's unless they say otherwise." if here else ""
         who = await A.role(self.hass, llm_context)
+        self.rt.store.vault = await vault_here(self.hass)  # also for whoever writes notes without these tools (Console's own editor)
         files = [] if who == A.GUEST else await self.hass.async_add_executor_job(self.rt.store.memory_list)
         memory = "\n".join(f"- {f['name']}: {f['first_line']}" for f in files[:60]) or ("(not for guests)" if who == A.GUEST else "(none yet)")
         where += WHO.get(who, "") + (self.rt.rules.told(who == A.ADMIN) if self.rt.rules else "")

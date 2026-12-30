@@ -150,7 +150,8 @@ Plain Markdown in `<config>/sunrise/memory/` that the agent writes and you can o
 `sensor.sunrise_memory` (the number of files, with each file's name, first line and when it changed).
 
 - Every write and delete is one git commit with who, when and why, and can be put back.
-- Passwords, keys and tokens are refused. Files stay inside the folder, are `.md` only and are size-capped.
+- Passwords, keys and tokens are refused, and the refusal says where one goes instead: Console's vault when the house has it,
+  otherwise it stays with the person. The secret itself is never repeated or logged. Files stay inside the folder, are `.md` only and are size-capped.
 - The agent sees the list of files at the start of every session and is told to treat them as dated claims.
 
 ### Tools

@@ -22,7 +22,7 @@ from homeassistant.helpers import llm
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 
-from .api import SunriseAPI, Runtime
+from .api import SunriseAPI, Runtime, vault_here
 from .const import DATA_FOLDER, SHIPPED_SKILLS, VERSION
 from .follow import Follow
 from .guests import Guests, shared
@@ -70,6 +70,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SunriseEntry) -> bool:
 
     async def started(_=None) -> None:
         await follow.set_up()
+        store.vault = await vault_here(hass)  # by now whatever keeps the house's keys has loaded
 
     entry.async_on_unload(async_at_started(hass, started))  # once the sensors and lights are there
 

@@ -38,6 +38,11 @@ CONF_FOLLOW = "lights_follow"
 FOLLOW_DEFAULT = False
 CONF_FOLLOW_ROOMS = "lights_follow_rooms"  # area ids; none means every room
 
+# The house's place for keys and passwords, when it has one: Console's vault (its tool `vault`, its settings tab Keys),
+# from this version of Console on. Sunrise keeps no secret itself; a refused one is pointed there (store.SecretRefused).
+VAULT_INTEGRATION = "console"
+VAULT_SINCE = "0.41.0"
+
 # The opt-in cloud mode seam (see cloud.py). Off by default and nothing implements it yet.
 CONF_CLOUD_MODE = "cloud_mode"
 CLOUD_MODE_DEFAULT = False

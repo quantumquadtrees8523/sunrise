@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import llm
 
 from custom_components.sunrise.const import LLM_API_ID
-from custom_components.sunrise.store import MEMORY_MAX_BYTES, MemoryError_, Store
+from custom_components.sunrise.store import MEMORY_MAX_BYTES, MemoryError_, SecretRefused, Store, secret_in
 
 from .conftest import call, setup_integration
 
@@ -54,6 +54,26 @@ def test_secrets_are_refused(tmp_path: Path, text: str) -> None:
     s = Store(tmp_path)
     with pytest.raises(MemoryError_, match="secret"):
         s.memory_write("house.md", f"# House\n{text}\n", reason="r")
+    assert s.memory_list() == []
+
+
+def test_a_refused_secret_says_what_kind_where_and_what_to_do_and_never_repeats_it(tmp_path: Path) -> None:
+    s = Store(tmp_path)
+    note = "# House\n2026-01-02: two floors.\nThe Wi-Fi password is hunter2abc\n"
+    with pytest.raises(SecretRefused) as alone:
+        s.memory_write("house.md", note, reason="r")
+    said = str(alone.value)
+    assert said.startswith("Not saved: line 3 looks like a secret (a password).") and "hunter2abc" not in said
+    assert "stays with the person" in said and "vault" not in said  # nothing here keeps keys: it says what to do instead
+    s.vault = True  # the house has a place for keys
+    with pytest.raises(SecretRefused) as kept:
+        s.memory_write("house.md", note, reason="r")
+    said = str(kept.value)
+    assert "its vault (Keys, in Console's settings)" in said and "hunter2abc" not in said and "stays with" not in said
+    assert "`" not in said and "op=" not in said  # Console shows these words to a person: no tool names
+    for text, kind in [("token: abcd1234efgh", "a token"), ("x\n-----BEGIN OPENSSH PRIVATE KEY-----", "a private key"),
+                       ("pin: 12345", "a PIN"), ("psk: abcdefgh", "a Wi-Fi password"), ("api_key=sk-test-0000000000000000000000", "a key")]:
+        assert secret_in(text)[0] == kind, text
     assert s.memory_list() == []
 
 
@@ -107,3 +127,38 @@ async def test_tools_prompt_and_sensor(hass: HomeAssistant, hass_admin_user, has
     assert bad.data["ok"] is False and "commit id" in bad.data["error"]
     skills = (await call(hass, "behavior_log", {"file": "build-a-skill"})).data["commits"]
     assert skills[-1]["author"] == "product"  # the built-in skills arrived as one commit
+
+
+async def test_a_secret_goes_to_the_vault_when_the_house_has_one_and_stays_with_the_person_when_not(hass: HomeAssistant, hass_admin_user) -> None:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry, MockModule, mock_integration
+
+    from homeassistant.config_entries import ConfigEntryState
+
+    await setup_integration(hass)
+    note = {"name": "house.md", "text": "# House\nThe alarm code: pin = 482915", "reason": "they told me"}
+
+    async def refused() -> dict:
+        res = await call(hass, "memory_write", dict(note), hass_admin_user.id)
+        assert res.data["ok"] is False and res.data["secret"] == "a PIN" and "482915" not in str(res.data)
+        return res.data
+
+    alone = await refused()  # Sunrise by itself: nothing keeps keys, and the answer says what to do instead
+    assert "stays with the person" in alone["error"] and "stays with them" in alone["next"] and "vault" not in str(alone)
+
+    mock_integration(hass, MockModule("console", partial_manifest={"version": "0.40.0"}))
+    MockConfigEntry(domain="console", state=ConfigEntryState.LOADED).add_to_hass(hass)
+    assert "vault" not in str(await refused())  # a Console from before its vault
+
+    mock_integration(hass, MockModule("console", partial_manifest={"version": "0.41.0"}))
+    with_vault = await refused()
+    assert "its vault" in with_vault["error"] and "vault tool, op=ask" in with_vault["next"] and "vault:<id>" in with_vault["next"]
+
+    # The call log keeps what was asked, never the secret; and nothing was written.
+    calls = (await call(hass, "log_run", {"op": "calls"}, hass_admin_user.id)).data["calls"]
+    writes = [c for c in calls if c["tool"] == "memory_write"]
+    assert len(writes) == 3 and "482915" not in str(writes) and all(c["args"]["text"] == "(not kept: it held a secret)" for c in writes)
+    assert (await call(hass, "memory_list")).data["files"] == []
+    # The same words reach someone who writes a note without these tools (Console's own editor calls the store).
+    store = hass.config_entries.async_entries("sunrise")[0].runtime_data.store
+    with pytest.raises(SecretRefused, match="its vault"):
+        await hass.async_add_executor_job(lambda: store.memory_write("house.md", note["text"], reason="r"))
