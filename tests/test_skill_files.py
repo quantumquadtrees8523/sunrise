@@ -50,6 +50,11 @@ def test_skills_are_general_and_use_memory_for_the_specifics() -> None:
 
 
 ONE_HOUSE = re.compile(r"\b(Verizon|Fios|CR1000|Spectrum|Govee|Console Home|console-home|console\.local)\b")
+# `console-home` used to be only the first house's repository. Since the owner's decision of 30 December 2026 it is
+# the repository everything not on the Marketplace lives in, housekeeper included, and the operator's plugin skills
+# point there for preparing a box. That one reference is allowed, and nothing else about it is.
+PREPARES_A_BOX = "`tools/housekeeper` in `console-home`"
+OPERATORS = ("connect-to-box/skills/connect-to-box", "sunrise/skills/install", "sunrise/skills/update", "sunrise/skills/explain")
 
 
 def _brand_only_as_a_helper(text: str) -> list[str]:
@@ -66,8 +71,20 @@ def test_plugin_readme_and_tool_text_are_general() -> None:
     texts = {str(p.relative_to(ROOT)): p.read_text(encoding="utf-8") for p in [ROOT / "README.md", *ROOT.glob("claude-plugins/**/*.md")]}
     texts |= {f"tool {s.name}": f"{s.title}. {s.description}" for s in SPECS} | {"RULES": RULES}
     for name, text in texts.items():
+        text = text.replace(PREPARES_A_BOX, "") if name.startswith("claude-plugins/") else text
         assert not ONE_HOUSE.search(text), (name, ONE_HOUSE.search(text).group(0))
         assert not _brand_only_as_a_helper(text), (name, _brand_only_as_a_helper(text))
+
+
+@pytest.mark.parametrize("skill", OPERATORS)
+def test_a_plugin_skill_says_it_is_the_operators_tool(skill: str) -> None:
+    """The Claude Code plugins are for whoever prepares or looks after a box, never for the household. Each
+    says so in the lines under its title, and the ones that touch a box say where a new one is prepared."""
+    text = (ROOT / "claude-plugins" / skill / "SKILL.md").read_text(encoding="utf-8")
+    top = text.split("\n# ", 1)[1].split("\n\n", 2)[1]
+    assert top.startswith("> **The operator's tool.**"), top[:60]
+    assert len(top.splitlines()) <= 3
+    assert ("household" in top) and ((PREPARES_A_BOX in top) or skill.endswith("explain"))
 
 
 # An address on someone's own network or tailnet (the router's usual 192.168.1.1 is fine in an example).

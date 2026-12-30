@@ -5,6 +5,9 @@ description: "Find a Home Assistant box on the network and get a repeatable, key
 
 # Connect to the box
 
+> **The operator's tool.** This is for whoever prepares or looks after a box, from Claude Code. Nobody
+> in the household runs it or is asked for anything in it. To prepare a new box, use `tools/housekeeper` in `console-home`.
+
 Gets Claude Code from "there's a Home Assistant box somewhere" to "here is a
 command that gives me a shell on it, and here's where everything is". Nothing
 in here is specific to what you're about to do on the box. Other skills (for
