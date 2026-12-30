@@ -262,12 +262,13 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
             rows.append({"id": eid, "result": "NOT FOUND", "nearest": nearest(hass, eid, only=allowed)})
         elif allowed is not None and not allowed(eid):
             rows.append({"id": eid, "name": _name(hass, eid), "result": "NOT EXPOSED",
-                         "why": "the owner hasn't exposed it to voice assistants, so Sunrise can't switch it either. "
-                                "Only the owner changes that: Settings > Voice assistants > Expose"})
+                         "why": "the household hasn't shared it with voice assistants, so Sunrise can't switch it either. "
+                                "Only an administrator changes that. If you have a tool that shows that choice, show it; if "
+                                "not, it is Expose, in the house's voice-assistant settings"})
         elif permitted is not None and not permitted(eid):
             rows.append({"id": eid, "name": _name(hass, eid), "result": "NOT ALLOWED",
-                         "why": "Home Assistant lets this account look at it but not switch it. An administrator "
-                                "can change the account in Settings > People"})
+                         "why": "this account may look at it but not switch it. An administrator can change what "
+                                "the account may do"})
         elif kept is not None and (why := kept(eid, action)):
             rows.append({"id": eid, "name": _name(hass, eid), "result": "ADMIN ONLY", "why": why})
         elif guarded(hass, eid) and not confirmed:
@@ -288,7 +289,7 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
                                                target={"entity_id": todo})
         except Unauthorized:  # Home Assistant keeps this action (or these things) for administrators: nothing ran
             rows += [{"id": eid, "name": _name(hass, eid), "result": "NOT ALLOWED",
-                      "why": f"Home Assistant lets only an administrator run {action}"} for eid in todo]
+                      "why": f"only an administrator may run {action}"} for eid in todo]
             todo = []
         except TimeoutError:
             error = LATE

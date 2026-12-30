@@ -107,7 +107,9 @@ async def test_accept_needs_yes_then_adds_and_undo_removes(hass: HomeAssistant, 
 
 async def test_accept_refuses_fields_sign_in_and_guarded_without_yes(hass: HomeAssistant, found) -> None:
     pin = await call(hass, "discovered", {"op": "accept", "flow_id": found["pinco"], "confirmed": True})
-    assert pin.data["accepted"] is False and "Discovered" in pin.data["error"] and "PinCo" in pin.data["error"]
+    assert pin.data["accepted"] is False and "PinCo needs details to fill in" in pin.data["error"]
+    # The no is the start of the answer: a setup screen in front of the person, by a tool when there is one, and where it waits when not.
+    assert "Console's `connect`, with what = PinCo" in pin.data["error"] and "list of discovered devices" in pin.data["error"]
     cloud = await call(hass, "discovered", {"op": "accept", "flow_id": found["cloudco"], "confirmed": True})
     assert cloud.data["accepted"] is False and "sign-in" in cloud.data["error"]
     door = await call(hass, "discovered", {"op": "accept", "flow_id": found["doorco"]})

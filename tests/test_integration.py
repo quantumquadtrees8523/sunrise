@@ -71,6 +71,22 @@ async def test_prompt_has_rules_and_skill_index(hass: HomeAssistant) -> None:
         assert words in api.api_prompt
 
 
+async def test_the_rules_say_who_the_person_is_and_send_nobody_to_a_settings_page(hass: HomeAssistant) -> None:
+    """Every request reads the rules: they say who is being helped, and neither they nor a tool's description
+    points at a page of Home Assistant's settings."""
+    import re  # noqa: PLC0415
+
+    from custom_components.sunrise.api import RULES, WHO  # noqa: PLC0415
+
+    for words in ("isn't technical", "can't debug", "one tap or one sentence", "Never send them to a settings", "their house"):
+        assert words in " ".join(RULES.split()), words
+    assert RULES.count("Home Assistant") == 2  # where it's needed to be true, and how it's installed
+    path = re.compile(r"Settings\s*(?:>|→|->|,)\s*[A-Z]")
+    for name, text in {"RULES": RULES, **{f"who {k}": v for k, v in WHO.items()}, **{s.name: s.description for s in SPECS}}.items():
+        assert not path.search(text), (name, path.search(text).group(0))
+    assert len(RULES.split()) < 520  # every word is read on every request
+
+
 async def test_built_in_skills_installed_outside_custom_components(hass: HomeAssistant) -> None:
     await setup_integration(hass)
     res = await call(hass, "list_skills")

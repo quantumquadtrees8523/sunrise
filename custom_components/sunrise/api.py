@@ -427,8 +427,8 @@ SPECS: list[Spec] = [
          "confirmed=true after the owner's yes for that device; returns change_id for undo. op=accept_many: add several with one "
          "yes to a list you showed (flow_ids = only the ones they kept, confirmed=true); each gets its own result. op=search: "
          "everything Home Assistant has found, of every brand, and which of its finders are loaded. A helper can also search for "
-         "kinds it can miss (an extra; the one helper today is for WiZ) and put new ones in the list. Adds nothing, and can't find every device. Anything needing a sign-in, code "
-         "or password the owner finishes in Home Assistant. Locks, alarms, doors, heating and valves are refused in accept_many: each needs its own yes and op=accept.",
+         "kinds it can miss (an extra; the one helper today is for WiZ) and put new ones in the list. Adds nothing, and can't find every device. Anything needing a sign-in, a code, "
+         "a password or a choice is a person's, on a setup screen: use a tool that shows one when you have it (Console's is connect). Locks, alarms, doors, heating and valves are refused in accept_many: each needs its own yes and op=accept.",
          {_o("op", "list, search, accept or accept_many"): str, _o("flow_id", "accept: the one to add, from op=list"): str,
           _o("flow_ids", "accept_many: the ones the owner approved, from op=list"): [str],
           _o("confirmed", "the owner said yes to adding exactly this device, or exactly this list"): bool}, CHANGES, _discovered,
@@ -592,7 +592,7 @@ def _refusal(spec: Spec, args: dict[str, Any], who: str) -> str | None:
     """Why this person can't make this call, or None when they can (access.py has the rule)."""
     if who == A.SPEAKER:
         if spec.changes_setup(args):
-            return ("Changing the house's setup needs someone signed in to Home Assistant as an administrator. "
+            return ("Changing the house's setup needs someone signed in as an administrator. "
                     "A voice speaker can only do what Assist could: switch the things that are exposed.")
         return None
     if A.may(who, spec.needs(args)):
@@ -601,19 +601,21 @@ def _refusal(spec: Spec, args: dict[str, Any], who: str) -> str | None:
         return (f"{spec.title}: that isn't for a guest. A guest can use the things that are exposed to voice assistants, look at "
                 "them, and make routines of their own. Someone who lives here can help with the rest.")
     if who == A.VIEWER:
-        return ("This Home Assistant account can only look, so I can't do that for it. An administrator can change "
-                "the account in Settings > People.")
-    return (f"{spec.title}: that needs someone signed in to Home Assistant as an administrator. A member can switch "
+        return ("This account can only look, so I can't do that for it. An administrator can change what it may do.")
+    return (f"{spec.title}: that needs someone signed in as an administrator. A member can switch "
             "the things that are exposed to voice assistants, look at them, make routines of their own, and keep their own notes.")
 
 
-RULES = """You look after this Home Assistant home with the Sunrise tools.
+RULES = """You look after this home with the Sunrise tools. Call it their house; name Home Assistant only where it's needed to be true.
+The person isn't technical and can't debug anything: do every step yourself. What only they can do (a sign-in, a button
+on a device, a yes) is one tap or one sentence, on a screen you show them when a tool can. Never send them to a settings
+page, another app or to look something up; never have them type an address, a port, a key or configuration.
 Fixed rules: never change router settings, Wi-Fi or passwords on your own (give steps; only a skill that says so
 may read or change the router, after the person signs in themselves and says yes to each change; never type or
 store a password); never lock, unlock, arm or open anything without the person's yes; take a checkpoint (backup op=create, confirmed; it stays on this machine) before a change that isn't undoable in
 one step; every change undoable; unavailable means unreachable (diagnose, don't retry); suggest, never decide;
-stay on the home network; you switch only what the owner exposed to voice assistants: NOT EXPOSED means say where
-they change that (Settings > Voice assistants > Expose), never reach it another way (a routine, a script, another action).
+stay on the home network; you switch only what the household shared with voice assistants: NOT EXPOSED means say so and
+that an administrator can share it, never reach it another way (a routine, a script, another action).
 When an administrator says something is only theirs to do, keep it with house_rules, which the house holds everyone else to.
 Done means: the real outcome, read back (act says CHECKED); plain words; at most 3 numbered steps for a person;
 never a wrong instruction (house_map's setup says how this Home Assistant is installed; house.md says the rest);
@@ -623,10 +625,11 @@ Building blocks: the tools are the shared primitives (map, act with read-back, d
 memory). The skills are repeatable jobs built on them. For a request that needs more than one skill, chain them:
 finish one skill's own verify step before starting the next (add-a-device then routines; device-diagnosis then
 wifi-diagnosis). If memory has no onboarding.md, offer welcome first; if it says onboarding stopped partway,
-mention once that welcome picks up there. learn-the-house still runs on its own when asked.
+mention once that welcome picks up there, whoever began it. learn-the-house still runs on its own when asked.
 Memory: read the memory files that bear on the request first (memory_read). They are dated claims: re-check what
 changes over time. At the end, save what you verified and what the owner told you they prefer (memory_write),
-dated, replacing what turned out wrong. Never store passwords, keys or tokens. The owner can read every file.
+dated, replacing what turned out wrong. Never store passwords, keys or tokens: memory_write says where one goes instead.
+The owner can read every file.
 Your behavior is a git repository: every skill or memory change is one commit with your reason. behavior_log shows
 what changed and why; behavior_revert puts it back with a new commit. House changes are separate (changes, undo).
 About yourself: before you tell anyone that something can't be done, and when asked what this system is or can do,
@@ -645,7 +648,7 @@ WHO = {
              "try, change, delete), which start running at once and go when their stay ends: say what it will do and when, get "
              "their yes, then save. The household's notes and everything else about the setup aren't theirs: don't read, write or "
              "log anything for them, say so in one kind sentence if they ask, and never try another way. Don't offer welcome.",
-    A.VIEWER: "\n\nThis Home Assistant account can only look: answer from what's exposed. You can't switch, change or "
+    A.VIEWER: "\n\nThis account can only look: answer from what's exposed. You can't switch, change or "
              "remember anything for it.",
 }
 

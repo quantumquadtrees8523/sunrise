@@ -1,6 +1,7 @@
 """Discovered devices: what Home Assistant found on the network but nobody added yet (its
 Settings → Devices & services → Discovered list). Lists them with what each still needs, and accepts
 one only when its current step is a plain confirm: never a field, a sign-in, a code or a password.
+Those are a person's to give, on a setup screen: the refusal says which tool shows one (Console's `connect`).
 `accept_many` adds the devices on a list the owner approved, one by one: guarded ones are left out, each
 needs its own yes. `search` returns what Home Assistant found, of every brand, and which of its
 finders are loaded; device helpers (helpers.py) only add kinds it can miss to that same list. It adds nothing. An accepted device is in the change log, so `undo` removes the entry it made."""
@@ -24,7 +25,11 @@ from .house import _record
 from .store import Store
 
 SECRET_RX = re.compile(r"pass|pin|code|token|key|secret|auth", re.IGNORECASE)
-WHERE = "Settings → Devices & services → Discovered"
+# Where a step that needs a person goes. Never to the chat's text, and nobody is sent looking for a settings page when a
+# tool can put the screen in front of them. The last sentence is for an agent that has no such tool.
+SCREEN = ("That part is a person's, on a setup screen. If you have a tool that shows one, use it (Console's `connect`, with what = "
+          "{who}: it puts the question in the chat). If you don't, {who} is waiting in Home Assistant's own list of discovered devices "
+          "(Settings → Devices & services).")
 
 
 def _flows(hass: HomeAssistant) -> list[dict[str, Any]]:
@@ -183,7 +188,8 @@ async def discovered(hass: HomeAssistant, store: Store, net: N.Net, a: dict[str,
         rows = [await _row(hass, f) for f in _flows(hass)]
         return {"discovered": rows, "count": len(rows),
                 "note": "accept and accept_many only work where needs.kind is confirm, with confirmed=true after the owner's yes. "
-                        f"Everything else the owner finishes in Home Assistant: {WHERE}. Changes nothing."}
+                        "Anything else needs a person on a setup screen: a tool that shows one (Console's `connect`, with the "
+                        "integration's name) puts it in the chat. Changes nothing."}
     if op == "search":
         return await _search(hass, store, net)
     if op == "accept_many":
@@ -204,8 +210,7 @@ async def _accept(hass: HomeAssistant, store: Store, flow_id: str, *, confirmed:
         what = {"fields": "details to fill in", "sign_in": "a sign-in", "choice": "a choice",
                 "waiting": "it to finish a step"}.get(row["needs"]["kind"], "a step I can't read")
         return {"ok": False, "accepted": False, "needs": row["needs"], "integration_name": who,
-                "error": f"{who} needs {what}, so the owner finishes it in Home Assistant: {WHERE} → {who}. "
-                         "I never fill in passwords, codes or sign-ins."}
+                "error": f"{who} needs {what}, and I never fill in passwords, codes or sign-ins. " + SCREEN.format(who=who)}
     if batch and row.get("guarded"):
         return {"ok": False, "accepted": False, "integration_name": who, "guarded": row["guarded"],
                 "error": f"{who} can control {', '.join(row['guarded'])}, so it needs its own yes by name: ask, then use op=accept"}
@@ -232,5 +237,5 @@ async def _accept(hass: HomeAssistant, store: Store, flow_id: str, *, confirmed:
                 "error": f"Home Assistant stopped adding {who}: {res.get('reason')}"}
     nxt = needs(_step(hass, flow_id) or res)
     return {"ok": False, "accepted": "partly", "integration_name": who, "next_step": res.get("step_id"), "needs": nxt,
-            "say": f"{who} has one more step that needs the owner: {WHERE} → {who}."
+            "say": f"{who} has one more step. " + SCREEN.format(who=who)
             if nxt["kind"] != "confirm" else "it asks for another confirm: op=list shows it; ask the owner again"}
