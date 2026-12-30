@@ -20,6 +20,22 @@ What that asks of a tool here:
   exactly as they were, by whoever may switch them; that is kept in memory and never written down.
 - **It asks for a yes only when it matters:** locks, alarms, garage doors, heating, sound.
 
+What it asks of a skill, and of every word a tool hands back for the agent to say:
+
+- **It is for someone who isn't technical and can't debug.** The agent does every step it can. What only a person
+  can do (a sign-in, a button on a device, a yes) is one tap or one sentence. Nobody is sent to a settings page or
+  another app, asked to look something up, or asked for an address, a port, a key or configuration.
+- **Sunrise has no screens.** Where a layer on top can show one in the chat, a skill names that layer's tool as the
+  layer's ("Console's `connect`") and says, in plain words, what to do without it. `skills/_shared/HOUSE-BASICS.md`
+  has the table.
+- **A skill never describes a screen it can't see.** A maker's app, Music Assistant's or a music service's own pages
+  change. The skill says what the step is for and that the rest is unknown, so the agent reads the screen or looks it
+  up instead of asserting.
+- **It is their house.** Home Assistant is named to the person only where leaving it out would be untrue.
+
+`tests/test_skill_files.py` holds each of these to the skills. The plugins in `claude-plugins/` are the operator's
+tool, not the household's, and say so.
+
 **The box is small.** Whatever Sunrise gathers by itself follows "The box is small" in that same file: a cap on
 everything, a circular buffer (`ring.py`) for what never stops arriving, written seldom and only what's new, and what
 falls out offered to the opt-in cloud (`cloud.py`, which nothing implements yet), except
