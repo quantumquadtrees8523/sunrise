@@ -5,6 +5,9 @@ description: "Explain one technical idea in plain words, for someone who has nev
 
 # Explain
 
+> **The operator's tool.** This copy is for whoever is installing or looking after a box, from Claude Code.
+> A household gets its explanations from the house's own `explain` skill, in the chat.
+
 A "for dummies" explainer for the ideas that come up while installing and
 running Sunrise. This copy runs on the Claude side, so it works during the
 install, before Sunrise's own skills are visible. Once Sunrise is connected,

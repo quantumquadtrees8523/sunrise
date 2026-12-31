@@ -5,6 +5,10 @@ description: "Install Sunrise (a Home Assistant custom integration that serves t
 
 # Sunrise install
 
+> **The operator's tool.** This is for whoever prepares or looks after a box, from Claude Code. Nobody
+> in the household runs it or is asked for anything in it. A new box gets Sunrise when it is prepared, with
+> `tools/housekeeper` in `console-home`; use this skill for a Home Assistant that is already running without it.
+
 Installs Sunrise (`https://github.com/quantumquadtrees8523/sunrise`) the way
 a new user would, running from Claude Code on a machine that can reach the
 box. Every run doubles as a test of the install experience, so record every

@@ -15,6 +15,11 @@ Home Assistant stays the engine. Dashboards stay Lovelace config. The look comes
 of custom Lovelace cards (Lit web components). Write dashboard config from the catalog; write
 card code only when nothing in the catalog fits.
 
+**Who this is for:** someone who is building, with a coding agent that has a shell, a browser and
+the house's files. In a chat with someone who isn't technical, don't start it and don't ask them for
+any of what it needs: make the dashboard with a dashboard tool when you have one (Console's is
+`dashboard`), in plain words, and say what you can't make from there.
+
 ## Hard rules
 
 - Catalog first. Before writing a card, check: (1) a custom card already in the library, (2) a
@@ -106,9 +111,9 @@ op=create and confirm it is listed.
 4. Dashboards: fetch and keep the current config first (`lovelace/config`) for undo, then save
    `dashboards/<slug>.json` with `lovelace/config/save` (`url_path: <slug>`). Storage mode keeps
    Home Assistant's own dashboard editor working.
-5. WebSocket calls need an administrator's long-lived access token. Ask the owner for one; it
-   stays in a file on the agent's machine outside any repository. Memory records only where it
-   is. Never use another service's token.
+5. WebSocket calls need an administrator's long-lived access token. The person who is building
+   makes it and puts it in a file on the agent's machine, outside any repository, themselves: never
+   in the chat. Memory records only where it is. Never use another service's token.
 
 ## Phase 4: verify
 

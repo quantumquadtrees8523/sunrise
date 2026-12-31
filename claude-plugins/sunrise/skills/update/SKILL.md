@@ -5,6 +5,9 @@ description: "Update an existing Sunrise install in place, both halves: the inte
 
 # Sunrise update
 
+> **The operator's tool.** This is for whoever prepares or looks after a box, from Claude Code. Nobody
+> in the household runs it or is asked for anything in it. Preparing a new box is `tools/housekeeper` in `console-home`.
+
 Updates an install that already works: the integration on the box, then the
 Claude-side plugins. Each half can be skipped. Every run doubles as a test of
 the update experience, so record every snag.

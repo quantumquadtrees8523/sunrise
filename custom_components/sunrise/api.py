@@ -17,16 +17,19 @@ from typing import Any
 
 import probatio as P
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
+from homeassistant.loader import IntegrationNotFound, async_get_integration
 
 from . import access as A
 from . import diagnose as D
 from . import house as H
-from .const import CONF_FOLLOW, CONF_FOLLOW_ROOMS, CONF_READ_UNEXPOSED, DOMAIN, LLM_API_ID, LLM_API_NAME, READ_UNEXPOSED_DEFAULT
+from .const import (CONF_FOLLOW, CONF_FOLLOW_ROOMS, CONF_READ_UNEXPOSED, DOMAIN, LLM_API_ID, LLM_API_NAME, READ_UNEXPOSED_DEFAULT,
+                    VAULT_INTEGRATION, VAULT_SINCE)
 from .net import Net
-from .store import CHECKS, BehaviorError, MemoryError_, SkillError, Store, sanitize, score
+from .store import CHECKS, BehaviorError, MemoryError_, SecretRefused, SkillError, Store, sanitize, score
 
 
 @dataclass
@@ -239,9 +242,33 @@ async def _skill_update(hass, rt, a, ctx):
     return out
 
 
+async def vault_here(hass: HomeAssistant) -> bool:
+    """Whether this house has a place for keys and passwords: Console, new enough to have its vault, set up and running."""
+    if not any(e.state is ConfigEntryState.LOADED for e in hass.config_entries.async_entries(VAULT_INTEGRATION)):
+        return False
+    try:
+        version = (await async_get_integration(hass, VAULT_INTEGRATION)).version
+    except IntegrationNotFound:
+        return False
+    return version is not None and version >= VAULT_SINCE
+
+
+# What the agent does after a note was refused for holding a secret (the refusal itself is in words a person can read).
+SECRET_NEXT = {
+    True: "Don't repeat it. Use the vault tool, op=ask: it shows the person a field to type it into, you never see it, and you get "
+          "vault:<id> to use wherever the value is needed. No vault tool in your list: say it goes under Keys in Console's settings. "
+          "Then write this note again without it.",
+    False: "Don't repeat it, and don't keep it anywhere else. Tell the person in one sentence that it stays with them, wherever they "
+           "keep their passwords. Then write this note again without it: what it is for, and that they have it.",
+}
+SECRET_GONE = "(not kept: it held a secret)"
+
+
 async def _memory(hass: HomeAssistant, rt: Runtime, fn, *args, **kw) -> dict[str, Any]:
     try:
         out = await _job(hass, fn, *args, **kw)
+    except SecretRefused as exc:
+        return {"ok": False, "error": str(exc), "secret": exc.kind, "next": SECRET_NEXT[exc.vault]}
     except (MemoryError_, SkillError, BehaviorError) as exc:
         return {"ok": False, "error": str(exc)}
     if rt.memory_changed:
@@ -280,8 +307,12 @@ async def _not_theirs(hass: HomeAssistant, ctx: llm.LLMContext, name: str) -> di
 async def _memory_write(hass, rt, a, ctx):
     if refused := await _not_theirs(hass, ctx, a["name"]):
         return refused
-    return await _memory(hass, rt, rt.store.memory_write, a["name"], a["text"], author=a.get("author") or "agent",
-                         reason=a.get("reason", ""))
+    rt.store.vault = await vault_here(hass)
+    out = await _memory(hass, rt, rt.store.memory_write, a["name"], a["text"], author=a.get("author") or "agent",
+                        reason=a.get("reason", ""))
+    if out.get("secret"):
+        a["text"] = SECRET_GONE  # these are the arguments the call log keeps (log_run op=calls): never the secret
+    return out
 
 
 async def _memory_delete(hass, rt, a, ctx):
@@ -383,9 +414,12 @@ SPECS: list[Spec] = [
          "today; host optional: found by searching the network); keeps the old address for undo. Never the router, Wi-Fi or passwords.",
          {_r("op", "reload_entry or update_host"): str, _r("target", "device_id from diagnose_device"): str,
           _o("host", "update_host: the new address"): str}, CHANGES, _fix, setup=True),
-    Spec("registry_edit", "Rename or move a thing", "One undoable registry change: op=rename (value=new name), op=set_area (value=room), "
-         "op=create_area (value=room name), op=remove_entity (only a leftover whose setup was deleted). Returns change_id for undo.",
-         {_r("op", "rename, set_area, create_area or remove_entity"): str, _o("target", "entity id or device id"): str,
+    Spec("registry_edit", "Rename, move, hide or switch off a thing", "One undoable registry change: op=rename (value=new name), op=set_area (value=room), "
+         "op=create_area (value=room name), op=remove_entity (only a leftover whose setup was deleted). For one entity (never a whole "
+         "device): op=disable takes it out of the house until op=enable (`used_by` names the routines that lose it; an enabled one "
+         "answers again only at `starts`), op=hide keeps it working but off the house's screens and lists until op=show. "
+         "Returns change_id for undo.",
+         {_r("op", "rename, set_area, create_area, remove_entity, enable, disable, hide or show"): str, _o("target", "entity id or device id"): str,
           _o("value", "the new name or the room"): str}, CHANGES, _registry_edit, setup=True),
     Spec("discovered", "Devices Home Assistant found", "Devices Home Assistant discovered on the network that nobody added yet. "
          "op=list: each one's integration, the name, model or address Home Assistant shows, how it was found, and what it needs "
@@ -393,8 +427,8 @@ SPECS: list[Spec] = [
          "confirmed=true after the owner's yes for that device; returns change_id for undo. op=accept_many: add several with one "
          "yes to a list you showed (flow_ids = only the ones they kept, confirmed=true); each gets its own result. op=search: "
          "everything Home Assistant has found, of every brand, and which of its finders are loaded. A helper can also search for "
-         "kinds it can miss (an extra; the one helper today is for WiZ) and put new ones in the list. Adds nothing, and can't find every device. Anything needing a sign-in, code "
-         "or password the owner finishes in Home Assistant. Locks, alarms, doors, heating and valves are refused in accept_many: each needs its own yes and op=accept.",
+         "kinds it can miss (an extra; the one helper today is for WiZ) and put new ones in the list. Adds nothing, and can't find every device. Anything needing a sign-in, a code, "
+         "a password or a choice is a person's, on a setup screen: use a tool that shows one when you have it (Console's is connect). Locks, alarms, doors, heating and valves are refused in accept_many: each needs its own yes and op=accept.",
          {_o("op", "list, search, accept or accept_many"): str, _o("flow_id", "accept: the one to add, from op=list"): str,
           _o("flow_ids", "accept_many: the ones the owner approved, from op=list"): [str],
           _o("confirmed", "the owner said yes to adding exactly this device, or exactly this list"): bool}, CHANGES, _discovered,
@@ -487,7 +521,7 @@ SPECS: list[Spec] = [
     Spec("memory_write", "Write a memory file", "Create or replace one memory file (the whole text). Use it for what you learned "
          "that will matter next time: the owner's preferences (owner.md), the house's facts (house.md), how a device or system works "
          "(playbooks/<thing>.md), ideas pitched and what they said (suggestions.md), dated runs (log.md). Date each fact. "
-         "Each write is one commit in the behavior history. Secrets are refused. A member (not an administrator) keeps "
+         "Each write is one commit in the behavior history. A secret is refused, and `next` says where it goes instead. A member (not an administrator) keeps "
          "their own notes and the household's, never another person's (owner.md and reply-style.md are the owner's).",
          {_r("name", "lowercase .md, at most two folders deep"): str, _r("text", "the whole file, Markdown"): str,
           _r("reason", "why, in one line"): str, _o("author", "user (the person asked) or agent"): str}, CHANGES, _memory_write, who=A.MEMBER),
@@ -558,7 +592,7 @@ def _refusal(spec: Spec, args: dict[str, Any], who: str) -> str | None:
     """Why this person can't make this call, or None when they can (access.py has the rule)."""
     if who == A.SPEAKER:
         if spec.changes_setup(args):
-            return ("Changing the house's setup needs someone signed in to Home Assistant as an administrator. "
+            return ("Changing the house's setup needs someone signed in as an administrator. "
                     "A voice speaker can only do what Assist could: switch the things that are exposed.")
         return None
     if A.may(who, spec.needs(args)):
@@ -567,19 +601,21 @@ def _refusal(spec: Spec, args: dict[str, Any], who: str) -> str | None:
         return (f"{spec.title}: that isn't for a guest. A guest can use the things that are exposed to voice assistants, look at "
                 "them, and make routines of their own. Someone who lives here can help with the rest.")
     if who == A.VIEWER:
-        return ("This Home Assistant account can only look, so I can't do that for it. An administrator can change "
-                "the account in Settings > People.")
-    return (f"{spec.title}: that needs someone signed in to Home Assistant as an administrator. A member can switch "
+        return ("This account can only look, so I can't do that for it. An administrator can change what it may do.")
+    return (f"{spec.title}: that needs someone signed in as an administrator. A member can switch "
             "the things that are exposed to voice assistants, look at them, make routines of their own, and keep their own notes.")
 
 
-RULES = """You look after this Home Assistant home with the Sunrise tools.
+RULES = """You look after this home with the Sunrise tools. Call it their house; name Home Assistant only where it's needed to be true.
+The person isn't technical and can't debug anything: do every step yourself. What only they can do (a sign-in, a button
+on a device, a yes) is one tap or one sentence, on a screen you show them when a tool can. Never send them to a settings
+page, another app or to look something up; never have them type an address, a port, a key or configuration.
 Fixed rules: never change router settings, Wi-Fi or passwords on your own (give steps; only a skill that says so
 may read or change the router, after the person signs in themselves and says yes to each change; never type or
 store a password); never lock, unlock, arm or open anything without the person's yes; take a checkpoint (backup op=create, confirmed; it stays on this machine) before a change that isn't undoable in
 one step; every change undoable; unavailable means unreachable (diagnose, don't retry); suggest, never decide;
-stay on the home network; you switch only what the owner exposed to voice assistants: NOT EXPOSED means say where
-they change that (Settings > Voice assistants > Expose), never reach it another way (a routine, a script, another action).
+stay on the home network; you switch only what the household shared with voice assistants: NOT EXPOSED means say so and
+that an administrator can share it, never reach it another way (a routine, a script, another action).
 When an administrator says something is only theirs to do, keep it with house_rules, which the house holds everyone else to.
 Done means: the real outcome, read back (act says CHECKED); plain words; at most 3 numbered steps for a person;
 never a wrong instruction (house_map's setup says how this Home Assistant is installed; house.md says the rest);
@@ -589,10 +625,11 @@ Building blocks: the tools are the shared primitives (map, act with read-back, d
 memory). The skills are repeatable jobs built on them. For a request that needs more than one skill, chain them:
 finish one skill's own verify step before starting the next (add-a-device then routines; device-diagnosis then
 wifi-diagnosis). If memory has no onboarding.md, offer welcome first; if it says onboarding stopped partway,
-mention once that welcome picks up there. learn-the-house still runs on its own when asked.
+mention once that welcome picks up there, whoever began it. learn-the-house still runs on its own when asked.
 Memory: read the memory files that bear on the request first (memory_read). They are dated claims: re-check what
 changes over time. At the end, save what you verified and what the owner told you they prefer (memory_write),
-dated, replacing what turned out wrong. Never store passwords, keys or tokens. The owner can read every file.
+dated, replacing what turned out wrong. Never store passwords, keys or tokens: memory_write says where one goes instead.
+The owner can read every file.
 Your behavior is a git repository: every skill or memory change is one commit with your reason. behavior_log shows
 what changed and why; behavior_revert puts it back with a new commit. House changes are separate (changes, undo).
 About yourself: before you tell anyone that something can't be done, and when asked what this system is or can do,
@@ -611,7 +648,7 @@ WHO = {
              "try, change, delete), which start running at once and go when their stay ends: say what it will do and when, get "
              "their yes, then save. The household's notes and everything else about the setup aren't theirs: don't read, write or "
              "log anything for them, say so in one kind sentence if they ask, and never try another way. Don't offer welcome.",
-    A.VIEWER: "\n\nThis Home Assistant account can only look: answer from what's exposed. You can't switch, change or "
+    A.VIEWER: "\n\nThis account can only look: answer from what's exposed. You can't switch, change or "
              "remember anything for it.",
 }
 
@@ -635,6 +672,7 @@ class SunriseAPI(llm.API):
         here = A.asking_from(self.hass, llm_context)
         where = f"\n\nThe person is speaking from a device in {here}: \"the lights\" and the like mean that room's unless they say otherwise." if here else ""
         who = await A.role(self.hass, llm_context)
+        self.rt.store.vault = await vault_here(self.hass)  # also for whoever writes notes without these tools (Console's own editor)
         files = [] if who == A.GUEST else await self.hass.async_add_executor_job(self.rt.store.memory_list)
         memory = "\n".join(f"- {f['name']}: {f['first_line']}" for f in files[:60]) or ("(not for guests)" if who == A.GUEST else "(none yet)")
         where += WHO.get(who, "") + (self.rt.rules.told(who == A.ADMIN) if self.rt.rules else "")

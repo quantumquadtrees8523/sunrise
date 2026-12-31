@@ -16,6 +16,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
+from homeassistant.config_entries import RELOAD_AFTER_UPDATE_DELAY
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
@@ -261,12 +262,13 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
             rows.append({"id": eid, "result": "NOT FOUND", "nearest": nearest(hass, eid, only=allowed)})
         elif allowed is not None and not allowed(eid):
             rows.append({"id": eid, "name": _name(hass, eid), "result": "NOT EXPOSED",
-                         "why": "the owner hasn't exposed it to voice assistants, so Sunrise can't switch it either. "
-                                "Only the owner changes that: Settings > Voice assistants > Expose"})
+                         "why": "the household hasn't shared it with voice assistants, so Sunrise can't switch it either. "
+                                "Only an administrator changes that. If you have a tool that shows that choice, show it; if "
+                                "not, it is Expose, in the house's voice-assistant settings"})
         elif permitted is not None and not permitted(eid):
             rows.append({"id": eid, "name": _name(hass, eid), "result": "NOT ALLOWED",
-                         "why": "Home Assistant lets this account look at it but not switch it. An administrator "
-                                "can change the account in Settings > People"})
+                         "why": "this account may look at it but not switch it. An administrator can change what "
+                                "the account may do"})
         elif kept is not None and (why := kept(eid, action)):
             rows.append({"id": eid, "name": _name(hass, eid), "result": "ADMIN ONLY", "why": why})
         elif guarded(hass, eid) and not confirmed:
@@ -287,7 +289,7 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
                                                target={"entity_id": todo})
         except Unauthorized:  # Home Assistant keeps this action (or these things) for administrators: nothing ran
             rows += [{"id": eid, "name": _name(hass, eid), "result": "NOT ALLOWED",
-                      "why": f"Home Assistant lets only an administrator run {action}"} for eid in todo]
+                      "why": f"only an administrator may run {action}"} for eid in todo]
             todo = []
         except TimeoutError:
             error = LATE
@@ -452,8 +454,54 @@ def _find_area(hass: HomeAssistant, room: str) -> ar.AreaEntry | None:
     return areas.async_get_area(room) or areas.async_get_area_by_name(room)
 
 
+# Off for the whole house, or only off its screens: Home Assistant's own "disabled by the user" and "hidden by the user"
+# on one entity. op -> (the registry's field, what it becomes, the word for what was read back).
+ENTITY_SWITCHES = {"enable": ("disabled_by", None, "enabled"), "disable": ("disabled_by", er.RegistryEntryDisabler.USER, "disabled"),
+                   "show": ("hidden_by", None, "shown"), "hide": ("hidden_by", er.RegistryEntryHider.USER, "hidden")}
+ENTITY_SWITCH_KINDS = {"disabled_by": er.RegistryEntryDisabler, "hidden_by": er.RegistryEntryHider}
+
+
+def _routines_using(hass: HomeAssistant, entity_id: str) -> list[str]:
+    """The names of the routines that name this thing: they stop working on it while it's disabled."""
+    if "automation" not in hass.config.components:
+        return []
+    from homeassistant.components.automation import automations_with_entity  # noqa: PLC0415
+
+    return sorted(_name(hass, eid) for eid in automations_with_entity(hass, entity_id) if seen(eid))
+
+
+async def _switch_entity(hass: HomeAssistant, store: Store, op: str, ent: er.RegistryEntry | None) -> dict[str, Any]:
+    """enable / disable / hide / show one entity, as Home Assistant's own settings would, with what it was kept for `undo`."""
+    if not ent:
+        raise HomeAssistantError(f"{op} takes an entity id: one thing of a device, not the device")
+    ents, (field, want, word) = er.async_get(hass), ENTITY_SWITCHES[op]
+    before = getattr(ent, field)
+    if (before is None) is (want is None):  # already so: whoever set it, their reason is left as it is
+        return {"ok": True, "changed": False, "read_back": word,
+                "note": f"it was already {word}" + (f" (by: {before.value})" if before else "") + "; nothing was changed"}
+    if op == "enable" and ent.device_id and (dev := dr.async_get(hass).async_get(ent.device_id)) and dev.disabled:
+        raise HomeAssistantError(f"refused: the whole device ({dev.name_by_user or dev.name}) is switched off in Home Assistant, so one of its "
+                                 "things can't come back alone. Nothing was changed; the device is switched back on in its own settings")
+    used_by = _routines_using(hass, ent.entity_id) if op == "disable" else []
+    ents.async_update_entity(ent.entity_id, **{field: want})
+    got = getattr(ents.async_get(ent.entity_id), field)
+    change = await _record(hass, store, op=op, target=ent.entity_id, before=before.value if before else None, after=want.value if want else None)
+    out = {"ok": got == want, "read_back": word if got == want else f"still {before.value if before else 'as it was'}",
+           "change_id": change["id"], "undo": "undo with this change_id"}
+    if op == "enable" and got is None and hass.states.get(ent.entity_id) is None:
+        # Home Assistant loads a newly enabled entity when it reloads the integration, half a minute after the last such change.
+        entry = hass.config_entries.async_get_entry(ent.config_entry_id) if ent.config_entry_id else None
+        out["starts"] = (f"in about {RELOAD_AFTER_UPDATE_DELAY} seconds, when Home Assistant reloads its integration"
+                         if entry and entry.supports_unload else "after Home Assistant restarts")
+        out["say"] = "It's enabled, but not answering yet: don't call it working until house_map shows it."
+    if used_by:
+        out["used_by"] = used_by
+        out["say"] = "These routines name it and won't work on it while it's disabled: tell the person, and offer undo."
+    return out
+
+
 async def registry_edit(hass: HomeAssistant, store: Store, op: str, target: str, value: str | None) -> dict[str, Any]:
-    """rename / set_area / create_area / remove_entity, with the old value kept for `undo`."""
+    """rename / set_area / create_area / remove_entity / enable / disable / hide / show, with the old value kept for `undo`."""
     ents, devs, areas = er.async_get(hass), dr.async_get(hass), ar.async_get(hass)
     ent = ents.async_get(target)
     dev = devs.async_get(target) if not ent else None
@@ -467,6 +515,8 @@ async def registry_edit(hass: HomeAssistant, store: Store, op: str, target: str,
         return {"ok": True, "changed": True, "room": area.name, "read_back": bool(areas.async_get_area(area.id)), "change_id": change["id"]}
     if not ent and not dev:
         raise HomeAssistantError(f"{target!r} isn't an entity id or device id this house has; nearest: {nearest(hass, target)}")
+    if op in ENTITY_SWITCHES:
+        return await _switch_entity(hass, store, op, ent)
     if op == "rename":
         if not value:
             raise HomeAssistantError("give the new name in value")
@@ -506,7 +556,7 @@ async def registry_edit(hass: HomeAssistant, store: Store, op: str, target: str,
             hass.states.async_remove(ent.entity_id)
         change = await _record(hass, store, op="remove_entity", target=ent.entity_id, before=saved, after=None)
         return {"ok": ents.async_get(ent.entity_id) is None, "read_back": "gone from Home Assistant's list", "change_id": change["id"]}
-    raise HomeAssistantError("op is rename, set_area, create_area or remove_entity")
+    raise HomeAssistantError("op is rename, set_area, create_area, remove_entity, enable, disable, hide or show")
 
 
 async def _record(hass: HomeAssistant, store: Store, **row: Any) -> dict[str, Any]:
@@ -568,6 +618,11 @@ async def undo(hass: HomeAssistant, store: Store, change_id: str, rules: Any = N
             ents.async_update_entity(target, area_id=before)
         else:
             devs.async_update_device(target, area_id=before)
+    elif op in ENTITY_SWITCHES:
+        if not ents.async_get(target):
+            raise HomeAssistantError("that thing is gone from Home Assistant; nothing to undo")
+        field = ENTITY_SWITCHES[op][0]
+        ents.async_update_entity(target, **{field: ENTITY_SWITCH_KINDS[field](before) if before else None})
     elif op == "create_area":
         if areas.async_get_area(target):
             areas.async_delete(target)

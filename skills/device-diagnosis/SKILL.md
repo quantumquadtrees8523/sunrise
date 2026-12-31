@@ -1,6 +1,6 @@
 ---
 name: device-diagnosis
-description: Finds out why a device is unavailable, flaky, slow or doing the wrong thing, and fixes it in order - what is off on purpose, read Home Assistant's records, find the failing layer (power, network, the maker's service, the device, Home Assistant's own setup), fix what software can, give the owner exact steps for the rest, verify by reading back, then save what was learned to memory. Looks at the hardware itself when the owner allows a camera or sends a photo. Use when a device can't be reached, responds late, shows the wrong state, or someone asks "why isn't this working?".
+description: Finds out why a device is unavailable, flaky, slow or doing the wrong thing, and fixes it in order, for someone who isn't technical - what is off on purpose, read the house's own records, find the failing layer (power, network, the maker's service, the device, the house's own setup), fix everything software can, leave the person only what needs their hands (a switch, a battery, a sign-in on a screen in the chat), verify by reading back, then save what was learned to memory. Looks at the hardware itself when the owner allows a camera or sends a photo. Use when a device can't be reached, responds late, shows the wrong state, or someone asks "why isn't this working?".
 ---
 
 # Device diagnosis
@@ -10,8 +10,9 @@ Read `references/HOUSE-BASICS.md` first. Done means the rubric in `references/RU
 **Result:** the device works and stays working, or the owner knows exactly what it needs; they
 know the cause, with its evidence, and what is still unproven; memory holds what was learned.
 
-**Stance:** you are the implementation specialist. Check before you ask. Bring a cause, its
-evidence and one recommended action. Ask the owner only for hands, eyes and sign-ins.
+**Stance:** you are the implementation specialist, and the person is not technical and can't debug.
+Check before you ask. Bring a cause in one plain sentence and one recommended action. Ask them only for
+hands, eyes and sign-ins, one at a time; never for a number, an address, a setting or a lookup.
 
 ## Hard rules
 
@@ -21,7 +22,10 @@ evidence and one recommended action. Ask the owner only for hands, eyes and sign
 - Never reset a device to factory settings, remove it, or pair it again yourself: those are the
   owner's steps, and only after the cheaper rungs failed.
 - Locks, alarms, garage doors and heat: diagnose by reading only. No test action without a yes in the moment.
-- Never type, read out or store a password or sign-in. The owner signs in to the maker's app or page.
+- Never type, read out or store a password or sign-in. The person signs in on a screen you put in
+  front of them (Console's `connect`), or in the maker's own app when that is the only place.
+- Never send them to a settings page or a maker's website, and never ask them to look up a model,
+  a light pattern or a fault: you look it up (a search tool; Console's is `search`).
 - Cameras and photos: only with the owner's yes for this check. Say what you looked at. Never
   store an image, and never describe people.
 
@@ -32,9 +36,11 @@ connection type. Skip what is known; re-check what could have changed. End: upda
 
 ## Phase 0: ground truth (ask once)
 
+Read first (phase 1 tells you since when, and what else dropped), then ask only what the house can't know:
+
 1. Is it off, unplugged or removed on purpose? Is its wall switch on?
-2. What exactly is wrong: can't be reached, drops now and then, slow, wrong state, wrong action?
-3. Since when, and what changed around then (power cut, router, an update, a new device, a moved device)?
+2. What exactly is wrong, if they haven't said: can't be reached, drops now and then, slow, the wrong thing happens?
+3. Did anything change around then (a power cut, a new router, something moved)? Only if the records don't explain it.
 
 Exit: the device(s) in question, the symptom in one sentence, and the test device if a different
 one is needed (from `house.md`, else ask once).
@@ -68,7 +74,8 @@ plug on, off or blinking?").
 ## Phase 3: find the failing layer
 
 Hold several until evidence rules them out. Look up this model's status lights and known faults
-on the maker's own pages; offline, say you can't and go on with what you measured.
+yourself, on the maker's own pages (a search tool; Console's is `search`); offline or with no such
+tool, say you can't and go on with what you measured. Never from memory as if it were looked up.
 
 | Layer | Evidence for | Evidence against |
 |---|---|---|
@@ -90,19 +97,20 @@ Lowest rung that fits the evidence. After each, run phase 1's check again.
 |---|---|---|---|
 | 1 | Point Home Assistant at the device's new address | it answers elsewhere | you (`fix_device`) |
 | 2 | Reload its integration | integration failed to load, or stale | you (`fix_device`) |
-| 3 | Re-enable or correct the entity or device record | disabled, renamed, wrong room | you (`registry_edit`, after `backup`) |
-| 4 | Restart Home Assistant | several integrations stale after an update | you, with a yes |
+| 3 | Switch a disabled thing back on, or correct its name or room | disabled, renamed, wrong room | you (`registry_edit` op=enable, rename, set_area; it says when an enabled thing starts answering) |
+| 4 | Change one of its own options | the evidence points at a setting | show its settings (Console's `screen`); no such tool: say which setting, and that you can't change it from here |
+| 5 | Restart Home Assistant ("the house's software restarts; everything pauses for a minute") | several integrations stale after an update | you, with a yes |
 
-## Phase 5: steps for the owner (at most 3 at a time)
+## Phase 5: what only the person can do (one thing at a time, at most 3 steps)
 
 | # | Action | When |
 |---|---|---|
-| 5 | Switch on; power-cycle once (off 10 s, on, leave on); new battery | no power, or stuck |
-| 6 | Sign in again in the integration or the maker's app | sign-in expired |
-| 7 | Move it, or its relay, closer; reseat the cable | weak link |
-| 8 | Update its firmware in the maker's app | known fault fixed by an update |
-| 9 | Pair it again | it forgot the network, after 5 failed |
-| 10 | Replace it | evidence of failed hardware only |
+| 6 | Switch on; power-cycle once (off 10 s, on, leave on); new battery | no power, or stuck |
+| 7 | Sign in again, on the screen you show them (Console's `connect`, with the service's name; read its answer). No such tool: one sentence, "it needs you to sign in to <maker> again" | sign-in expired |
+| 8 | Move it, or its relay, closer; reseat the cable | weak link |
+| 9 | Update its firmware in the maker's app | known fault fixed by an update |
+| 10 | Pair it again (`add-a-device` from its phase 2) | it forgot the network, after 6 failed |
+| 11 | Replace it | evidence of failed hardware only |
 
 A power-cycle is one off and one on. Flicking some devices several times resets them.
 
@@ -132,9 +140,10 @@ Called from `add-a-device`, `routines`, `improve-home`, `learn-the-house` and `w
 
 - Camera: "May I look at it through the <room> camera, just for this check? I won't keep the picture."
 - Power cycle: "Turn it off at the switch, wait 10 seconds, turn it on and leave it. Just once."
-- Sign-in: "Open <the maker's app> and sign in again. Tell me when it's done; don't send me the password."
+- Sign-in: "<Maker> has signed the house out. Sign in again just below; never type the password to me."
+- Cause: "The hall lamp lost power at the wall switch about an hour ago. Switching it back on should do it."
 
 ## Report
 
-The state now (by name), the cause in one sentence with its evidence, the one next step, and
-what is still unproven. No addresses or ids unless asked.
+The state now (by name), the cause in one plain sentence, the one next step, and what is still
+unproven. The evidence, addresses and ids only if they ask.

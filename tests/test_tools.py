@@ -217,6 +217,91 @@ async def test_remove_entity_only_for_leftovers_and_undo_puts_it_back(hass: Home
     assert er.async_get(hass).async_get("automation.vacation_lights") is not None
 
 
+async def test_disable_takes_a_thing_out_and_undo_brings_it_back(hass: HomeAssistant, house) -> None:
+    ents, lamp = er.async_get(hass), "light.den_lamp"
+    off = await call(hass, "registry_edit", {"op": "disable", "target": lamp})
+    assert off.data["ok"] and off.data["read_back"] == "disabled" and off.data["change_id"]
+    assert ents.async_get(lamp).disabled_by is er.RegistryEntryDisabler.USER  # as if switched off in Home Assistant's own settings
+    again = await call(hass, "registry_edit", {"op": "disable", "target": lamp})
+    assert again.data == {"ok": True, "changed": False, "read_back": "disabled", "note": "it was already disabled (by: user); nothing was changed"}
+    listed = (await call(hass, "changes")).data["changes"]
+    assert [(c["what"], c["target"], c["before"]) for c in listed] == [("disable", lamp, None)]  # one change, in the log
+    back = await call(hass, "undo", {"change_id": off.data["change_id"]})
+    assert back.data == {"ok": True, "undone": "disable", "target": lamp} and ents.async_get(lamp).disabled_by is None
+
+
+async def test_enable_reads_back_says_when_it_starts_and_undo_keeps_who_had_disabled_it(hass: HomeAssistant, house) -> None:
+    ents, lamp = er.async_get(hass), "light.den_lamp"
+    already = await call(hass, "registry_edit", {"op": "enable", "target": lamp})
+    assert already.data["changed"] is False and "change_id" not in already.data
+    ents.async_update_entity(lamp, disabled_by=er.RegistryEntryDisabler.INTEGRATION)  # off as it came, not by a person
+    hass.states.async_remove(lamp)  # a disabled thing has no state
+    on = await call(hass, "registry_edit", {"op": "enable", "target": lamp})
+    assert on.data["ok"] and on.data["read_back"] == "enabled" and ents.async_get(lamp).disabled_by is None
+    # Enabled in the registry isn't answering yet: Home Assistant loads it later, and the tool says so.
+    assert on.data["starts"] in ("in about 30 seconds, when Home Assistant reloads its integration", "after Home Assistant restarts")
+    assert "don't call it working" in on.data["say"]
+    await call(hass, "undo", {"change_id": on.data["change_id"]})
+    assert ents.async_get(lamp).disabled_by is er.RegistryEntryDisabler.INTEGRATION  # exactly as it was
+
+
+async def test_a_thing_of_a_device_that_is_switched_off_is_not_enabled_alone(hass: HomeAssistant, house) -> None:
+    from homeassistant.helpers import device_registry as dr
+
+    ents, lamp = er.async_get(hass), "light.den_lamp"
+    dr.async_get(hass).async_update_device(ents.async_get(lamp).device_id, disabled_by=dr.DeviceEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert ents.async_get(lamp).disabled_by is er.RegistryEntryDisabler.DEVICE
+    res = await call(hass, "registry_edit", {"op": "enable", "target": lamp})
+    assert res.error and "whole device" in res.data["error"] and "Nothing was changed" in res.data["error"]
+    assert ents.async_get(lamp).disabled_by is er.RegistryEntryDisabler.DEVICE
+    assert (await call(hass, "changes")).data["changes"] == []
+
+
+async def test_hide_keeps_a_thing_working_but_off_the_map_and_show_and_undo_bring_it_back(hass: HomeAssistant, house) -> None:
+    ents, lamp = er.async_get(hass), "light.den_lamp"
+
+    async def on_the_map(**args) -> bool:
+        rooms = (await call(hass, "house_map", args)).data["rooms"]
+        return any(t["id"] == lamp for r in rooms for d in r["devices"] for t in d["things"])
+
+    hidden = await call(hass, "registry_edit", {"op": "hide", "target": lamp})
+    assert hidden.data["ok"] and hidden.data["read_back"] == "hidden" and ents.async_get(lamp).hidden_by is er.RegistryEntryHider.USER
+    assert ents.async_get(lamp).disabled_by is None and hass.states.get(lamp).state == "on"  # still there, still working
+    assert not await on_the_map() and await on_the_map(everything=True)
+    shown = await call(hass, "registry_edit", {"op": "show", "target": lamp})
+    assert shown.data["ok"] and shown.data["read_back"] == "shown" and ents.async_get(lamp).hidden_by is None and await on_the_map()
+    assert (await call(hass, "registry_edit", {"op": "show", "target": lamp})).data["changed"] is False
+    await call(hass, "undo", {"change_id": shown.data["change_id"]})  # undoing the show hides it again
+    assert ents.async_get(lamp).hidden_by is er.RegistryEntryHider.USER
+    await call(hass, "undo", {"change_id": hidden.data["change_id"]})
+    assert ents.async_get(lamp).hidden_by is None
+    assert (await call(hass, "undo", {"change_id": hidden.data["change_id"]})).data["note"] == "already undone"
+
+
+@pytest.mark.parametrize("op", ["enable", "disable", "hide", "show"])
+async def test_the_entity_switches_take_one_thing_never_a_device_or_something_unknown(hass: HomeAssistant, house, op: str) -> None:
+    device = er.async_get(hass).async_get("light.den_lamp").device_id
+    whole = await call(hass, "registry_edit", {"op": op, "target": device})
+    assert whole.error and "takes an entity id" in whole.data["error"]
+    ghost = await call(hass, "registry_edit", {"op": op, "target": "light.den_lmap"})
+    assert ghost.error and "light.den_lamp" in ghost.data["error"]  # the nearest real one is named
+    assert (await call(hass, "changes")).data["changes"] == []
+
+
+async def test_disable_names_the_routines_that_lose_the_thing(hass: HomeAssistant, house) -> None:
+    from homeassistant.setup import async_setup_component
+
+    lamp = "light.den_lamp"
+    assert await async_setup_component(hass, "automation", {"automation": [
+        {"alias": "Lamp off with the island", "triggers": [{"trigger": "state", "entity_id": "light.kitchen_island_1", "to": "off"}],
+         "actions": [{"action": "light.turn_off", "target": {"entity_id": lamp}}]}]})
+    res = await call(hass, "registry_edit", {"op": "disable", "target": lamp})
+    assert res.data["ok"] and res.data["used_by"] == ["Lamp off with the island"] and "offer undo" in res.data["say"]
+    other = await call(hass, "registry_edit", {"op": "disable", "target": "switch.study_plug"})
+    assert other.data["ok"] and "used_by" not in other.data
+
+
 async def test_backup_create_confirms_it_is_listed(hass: HomeAssistant, house) -> None:
     class B:
         def __init__(self, i):

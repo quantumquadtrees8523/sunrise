@@ -134,8 +134,8 @@ starts once they've lit it. It dims before going off; moving stops that. Pause m
 
 - Change: `routine` op=get, edit, then phases 2 to 4 with its id.
 - Pause: `act` `automation.turn_off` on it. Remove: `routine` op=delete after a yes. Both can be undone.
-- Routines made in Home Assistant's own files, not editable here: say so, and give the owner the
-  place to change them.
+- A routine made outside these tools (in the house's own files) can't be edited here. Say so in one sentence; offer to make
+  a new one that does the same and pause the old one. Never send the person to a file or a settings page.
 
 ## Phase 6: save what was learned
 

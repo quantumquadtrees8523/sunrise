@@ -46,18 +46,45 @@ BAD_PHRASES = re.compile(
 MEMORY_RX = re.compile(r"^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,2}\.md$")
 MEMORY_MAX_BYTES = 32_000
 MEMORY_MAX_FILES = 200
-# Memory is for facts and preferences, never credentials. A refusal names what tripped it.
+# Memory is for facts and preferences, never credentials. A refusal names the kind of secret and the line, never the secret.
 SECRET_RX = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----"
-    r"|\beyJ[\w-]{15,}\.[\w-]{10,}\.[\w-]{10,}"
-    r"|\b(?:gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abp]-[\w-]{10,}|AKIA[0-9A-Z]{16})"
-    r"|\bBearer\s+[\w.~+/-]{20,}"
-    r"|\b(?:pass(?:word|phrase|code)?|passwd|pwd|secret|token|api[ _-]?key|wi-?fi key|psk|pin)\b\s*(?:is|[:=])\s*\S{4,}",
+    r"(?P<private_key>-----BEGIN [A-Z ]*PRIVATE KEY-----)"
+    r"|(?P<sign_in>\beyJ[\w-]{15,}\.[\w-]{10,}\.[\w-]{10,})"
+    r"|(?P<key>\b(?:gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abp]-[\w-]{10,}|AKIA[0-9A-Z]{16}))"
+    r"|(?P<bearer>\bBearer\s+[\w.~+/-]{20,})"
+    r"|\b(?P<word>pass(?:word|phrase|code)?|passwd|pwd|secret|token|api[ _-]?key|wi-?fi key|psk|pin)\b\s*(?:is|[:=])\s*\S{4,}",
     re.IGNORECASE)
+SECRET_KINDS = {"private_key": "a private key", "sign_in": "a sign-in token", "key": "an access key", "bearer": "a sign-in token"}
+SECRET_WORDS = (("wi", "a Wi-Fi password"), ("psk", "a Wi-Fi password"), ("pin", "a PIN"), ("api", "a key"), ("token", "a token"),
+                ("secret", "a secret"), ("p", "a password"))
+# What a refused secret is told next. Console's editor shows these words to a person as they are, so no tool names here.
+SECRET_TO_VAULT = ("This house has a safe place for those: its vault (Keys, in Console's settings). "
+                   "Put it there, and save this note without it: what it is for is enough.")
+SECRET_STAYS = ("Nothing here has a safe place for one, so it stays with the person it belongs to, wherever they keep "
+                "their passwords. Save this note without it: what it is for, and that they have it, is enough.")
 
 
 class MemoryError_(ValueError):
     """A memory write that was refused; the message says why in plain words."""
+
+
+class SecretRefused(MemoryError_):
+    """A note that held a secret. `kind` is what it looked like ("a password"); the secret itself is never repeated."""
+
+    def __init__(self, kind: str, line: int, vault: bool) -> None:
+        self.kind, self.line, self.vault = kind, line, vault
+        super().__init__(f"Not saved: line {line} looks like a secret ({kind}). Notes never hold passwords, keys, codes or tokens. "
+                         + (SECRET_TO_VAULT if vault else SECRET_STAYS))
+
+
+def secret_in(text: str) -> tuple[str, int] | None:
+    """The first thing in a text that looks like a secret, as (what kind, which line). Never the secret."""
+    found = SECRET_RX.search(text)
+    if not found:
+        return None
+    word = (found.group("word") or "").lower()
+    kind = next((SECRET_KINDS[g] for g in SECRET_KINDS if found.group(g)), None) or next(k for start, k in SECRET_WORDS if word.startswith(start))
+    return kind, text.count("\n", 0, found.start()) + 1
 
 
 class SkillError(ValueError):
@@ -230,6 +257,7 @@ class Store:
         self.git = Git(self.root)
         self._lock = threading.RLock()  # one git operation at a time
         self._ready = False
+        self.vault = False  # whether the house has a place for keys (Console's vault): the integration says, a refusal uses it
 
     def _repo(self) -> Git:
         """The repository, created on first use. Files edited by hand since the last commit are
@@ -416,10 +444,8 @@ class Store:
         if len(text.encode()) > MEMORY_MAX_BYTES:
             raise MemoryError_(f"too long ({len(text.encode())} bytes; the limit is {MEMORY_MAX_BYTES}). "
                                "Memory is a reference card: keep what's true now and move history to log.md")
-        secret = SECRET_RX.search(text)
-        if secret:
-            raise MemoryError_(f"Not saved: this looks like a secret ({secret.group(0)[:24]!r}...). Memory never holds "
-                               "passwords, keys or tokens; say where the owner keeps it instead.")
+        if secret := secret_in(text):
+            raise SecretRefused(*secret, vault=self.vault)
         with self._lock:
             old = self.memory_read(name)
             if old == text:

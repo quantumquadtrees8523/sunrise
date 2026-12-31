@@ -289,7 +289,8 @@ async def update_host(hass: HomeAssistant, store: Store, net: N.Net, d: Dev, ent
     if not helper or not helper.can_move:
         kinds = ", ".join(sorted(k for k, h in HELPERS.items() if h.can_move))
         raise HomeAssistantError(f"Sunrise changes a device's address only for the kinds it has a helper for ({kinds} today); "
-                                 f"{d.name} is {d.integration}. Its integration may offer Reconfigure in Settings > Devices & services.")
+                                 f"{d.name} is {d.integration}. Its own setup may take a new address: show its settings screen if you have a tool "
+                                 "for one (Console's is screen); nobody is sent to look for it.")
     if not new:
         subs = await subnets(hass, [x for x in devices(hass) if x.integration == d.integration])
         new = await helper.find(hass, net, d, subs)
