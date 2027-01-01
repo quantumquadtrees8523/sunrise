@@ -22,7 +22,11 @@ it and build on top of it themselves"). They see, change, try and remove their o
 description who made it, and one may only do what they could do by asking: things that are exposed and that Home
 Assistant lets them control, one by one, never a lock, alarm or garage door, and nothing the house rules (rules.py)
 keep for administrators. A routine runs when nobody is there to ask, so what it may be made of is a short list, not
-everything Home Assistant has."""
+everything Home Assistant has.
+
+What a step acts on (`acts_on`) is read the way Home Assistant will read it when it runs: ids in any case, a room,
+a device, `all`, a script called by its own name, and what a script, scene or group moves in turn. A step that
+hides what it acts on (a template for the action or for its target) counts as one that could move anything."""
 
 from __future__ import annotations
 
@@ -30,11 +34,13 @@ import re
 import uuid
 from typing import Any
 
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.template import is_template_string
 
-from .house import TARGET_KEYS, _record, guarded, named, nearest
+from .house import SCRIPT_OWN, TARGET_KEYS, _record, guarded, named, nearest
 from .store import Store
 
 DOMAIN = "automation"
@@ -43,6 +49,8 @@ ENTITY_ID = re.compile(r"\b([a-z_]+\.[a-z0-9_]+)\b")
 SOUND = ("media_player.", "tts.", "notify.")
 SUGGESTION = "suggestion_"
 SUGGESTED_LABEL = "Suggested"
+OWN_KIND = frozenset({"script", "automation", "scene", "group"})  # as well as Platform's: their actions move only their own
+NOT_STEPS = frozenset({"data", "data_template", "target", "metadata"})
 
 
 def _read(path: str) -> list[dict[str, Any]]:
@@ -66,6 +74,88 @@ def _entity(hass: HomeAssistant, rid: str) -> str | None:
     return er.async_get(hass).async_get_entity_id(DOMAIN, DOMAIN, rid)
 
 
+def _ids(value: Any) -> list[str]:
+    """The ids in a target's value: one, several with commas between, or a list."""
+    if isinstance(value, str):
+        return [p.strip() for p in value.split(",") if p.strip()]
+    return [p for v in value for p in _ids(v)] if isinstance(value, list | tuple) else []
+
+
+def _templated(value: Any) -> bool:
+    """Whether Home Assistant works this out when it runs. Its own test: a comment, {# #}, makes a template too."""
+    return isinstance(value, str) and is_template_string(value)
+
+
+def _step_acts_on(hass: HomeAssistant, step: dict[str, Any]) -> tuple[list[str], bool]:
+    """What one step acts on when it runs, and whether it hides that (a template where the action or a target goes).
+    Read as Home Assistant reads it: ids in any case, `all`, rooms, devices, floors and labels, a script called by
+    its own name, a scene step."""
+    found: list[str] = []
+    if isinstance(scene := step.get("scene"), str):
+        found += [] if _templated(scene) else _ids(scene.lower())
+    does = step.get("action") if isinstance(step.get("action"), str) else step.get("service")
+    hidden = "service_template" in step or _templated(does) or _templated(step.get("scene"))
+    if not isinstance(does, str) or _templated(does):
+        if "device_id" in step and isinstance(step.get("domain"), str) and isinstance(one := step.get("entity_id"), str):
+            found += [eid] if (eid := er.async_resolve_entity_id(er.async_get(hass), one)) else []  # a device's own action
+        return found, hidden
+    domain, _, service = does.lower().partition(".")
+    ents = er.async_get(hass)
+    if domain == "script" and service not in SCRIPT_OWN:  # the script that was first called that, whatever it's called now
+        script = ents.async_get_entity_id("script", "script", service)
+        found += [script] if script else []
+        hidden = hidden or not script
+    target: dict[str, list[str]] = {}
+    for place in (step, step.get("target"), step.get("data"), step.get("data_template")):
+        hidden = hidden or not isinstance(place, dict | None)  # a target or data that is one template, worked out when it runs
+        for key in TARGET_KEYS & set(place) if isinstance(place, dict) else ():
+            ids = _ids(place[key])
+            hidden = hidden or _templated(place[key]) or any(_templated(i) for i in ids)
+            target.setdefault(key, []).extend(i for i in ids if not _templated(i))
+        if isinstance(place, dict) and place is not step:
+            found += sorted(named(hass, {k: v for k, v in place.items() if k not in TARGET_KEYS}))  # say, a scene's entities
+    for eid in (i.lower() for i in target.pop("entity_id", [])):
+        if eid == "all":  # every thing of that kind
+            found += hass.states.async_entity_ids(None if domain == "homeassistant" else domain)
+        elif ENTITY_ID.fullmatch(eid):
+            found.append(eid)
+        elif known := er.async_resolve_entity_id(ents, eid):  # named by its id in Home Assistant's registry
+            found.append(known)
+        elif eid != "none":
+            hidden = True
+    if target:
+        from homeassistant.helpers.target import TargetSelection, async_extract_referenced_entity_ids  # noqa: PLC0415
+
+        chosen = async_extract_referenced_entity_ids(hass, TargetSelection(target), expand_group=False)
+        # lock.unlock on a room moves its locks; zwave_js.set_value on a device can move anything that device is.
+        kind = domain in Platform or domain in OWN_KIND or hass.states.async_entity_ids_count(domain)
+        found += sorted(e for e in chosen.referenced | chosen.indirectly_referenced
+                        if not kind or e.split(".", 1)[0] == domain)
+    return found, hidden
+
+
+def acts_on(hass: HomeAssistant, actions: Any) -> tuple[list[str], bool]:
+    """Every thing a routine's steps act on, and whether any step hides what it acts on."""
+    found: list[str] = _things(actions)
+    hidden = False
+
+    def walk(v: Any) -> None:
+        nonlocal hidden
+        if isinstance(v, dict):
+            ids, hides = _step_acts_on(hass, v)
+            found.extend(ids)
+            hidden = hidden or hides
+            for k, x in v.items():
+                if k not in NOT_STEPS:  # what a step sends isn't a step: a notification's button has an `action` too
+                    walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+
+    walk(actions)
+    return list(dict.fromkeys(found)), hidden
+
+
 def _things(config: Any) -> list[str]:
     """Every entity id a routine's config names under an entity_id key, wherever it sits."""
     found: list[str] = []
@@ -77,8 +167,8 @@ def _things(config: Any) -> list[str]:
         elif isinstance(v, list):
             for x in v:
                 walk(x, named)
-        elif isinstance(v, str) and named:
-            found.extend(ENTITY_ID.fullmatch(p.strip()).group(1) for p in v.split(",") if ENTITY_ID.fullmatch(p.strip()))
+        elif isinstance(v, str) and named:  # in lower case, as Home Assistant reads them
+            found.extend(p for p in _ids(v.lower()) if ENTITY_ID.fullmatch(p))
 
     walk(config)
     return list(dict.fromkeys(found))
@@ -139,12 +229,17 @@ CANNOT = ("it would fail when it runs: the things in cannot don't do what it ask
 def check(hass: HomeAssistant, config: dict[str, Any]) -> dict[str, Any]:
     """What a routine touches: things Home Assistant doesn't have, things that can't do what it asks of them
     (`cannot`, only there when there are some), and things that need the person's yes."""
+    from .rules import hides, touches  # noqa: PLC0415
+
     actions = config.get("actions") or config.get("action") or []
     missing = [{"id": e, "nearest": nearest(hass, e)} for e in _things(config) if hass.states.get(e) is None]
-    acted = _things(actions)
+    things, hidden = acts_on(hass, actions)
+    hidden = hidden or any(hides(hass, e) for e in things)
     return {"missing": missing,
-            "guarded": [e for e in acted if hass.states.get(e) is not None and (guarded(hass, e) or e.startswith("climate."))],
-            "makes_sound": any(e.startswith(SOUND) for e in acted),
+            "guarded": [e for e in things if hass.states.get(e) is not None
+                        and (e.startswith("climate.") or any(guarded(hass, moved) for moved in touches(hass, e)))]
+                       + (["a step that works out what it acts on when it runs"] if hidden else []),
+            "makes_sound": any(e.startswith(SOUND) for e in things),
             **({"cannot": cannot} if (cannot := _cannot(hass, actions)) else {})}
 
 
@@ -234,7 +329,7 @@ async def _suggest(hass: HomeAssistant, store: Store, config: Any, allowed, live
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "valid": False, "why": str(exc)[:400], "saved": False}
     found = check(hass, config)
-    acted = _things(config.get("actions") or config.get("action") or [])
+    acted, _ = acts_on(hass, config.get("actions") or config.get("action") or [])
     hidden = [e for e in acted if allowed is not None and hass.states.get(e) is not None and not allowed(e)]
     why = None
     if found["missing"]:
@@ -282,12 +377,13 @@ MAKERS = "routine_makers"  # the store's key: {routine id: the id of the member 
 PARTS = frozenset({"alias", "description", "triggers", "trigger", "conditions", "condition", "actions", "action", "mode", "max"})
 STARTS = frozenset({"state", "numeric_state", "time", "time_pattern", "sun", "zone"})  # and light.turned_on and the like
 MAY_RUN = frozenset({"light", "switch", "fan", "media_player", "climate", "cover", "scene", "script", "vacuum", "humidifier", "input_boolean"})
-NOT_THEIRS = frozenset({"event", "device_id", "scene", "variables", "set_conversation_response", "trigger_variables", "use_blueprint"})
+NOT_THEIRS = frozenset({"event", "device_id", "scene", "variables", "set_conversation_response", "trigger_variables", "use_blueprint",
+                        "service_template", "data_template"})
 
 
 def _why_not(hass: HomeAssistant, config: Any, *, person: str, allowed, permitted, kept) -> str | None:
     """Why a member can't have this routine, or None when they can."""
-    from .rules import touches  # noqa: PLC0415
+    from .rules import hides, touches  # noqa: PLC0415
 
     if not isinstance(config, dict):
         return None  # routine() says what a config is
@@ -303,15 +399,19 @@ def _why_not(hass: HomeAssistant, config: Any, *, person: str, allowed, permitte
         if isinstance(v, list):
             return next((why for x in v if (why := walk(x))), None)
         if isinstance(v, str):
-            return "templates need an administrator" if "{{" in v or "{%" in v else None
+            return "templates need an administrator" if _templated(v) else None
         if not isinstance(v, dict):
             return None
+        if any(_templated(k) for k in v):  # Home Assistant works out a templated key when it runs, too
+            return "templates need an administrator"
         start = v.get("trigger") if isinstance(v.get("trigger"), str) else v.get("platform")
         steps = NOT_THEIRS - {"event"} if isinstance(start, str) else NOT_THEIRS  # "event" in a trigger is sunset, or arriving
         if (bad := next((k for k in v if k in steps), None)) or (bad := next((k for k in v if k in TARGET_KEYS - {"entity_id"}), None)):
             return f"it uses {bad}, which needs an administrator; name each thing by its entity id, and switch it with an action like light.turn_on"
         if isinstance(start, str) and start not in STARTS and "." not in start:
             return f"a routine that starts from {start} needs an administrator"
+        if odd := next((i for i in _ids(v.get("entity_id")) if not ENTITY_ID.fullmatch(i) and not _templated(i)), None):
+            return f"{odd} isn't one thing's entity id; name each thing by its entity id, in lower case, like light.den_lamp"
         if hidden := [e for e in _things(v) if not seen(e)]:
             return f"{hidden[0]} isn't exposed to voice assistants, so it can't be used here"
         does = v.get("action") if isinstance(v.get("action"), str) else v.get("service")
@@ -322,7 +422,9 @@ def _why_not(hass: HomeAssistant, config: Any, *, person: str, allowed, permitte
     def may(does: str, step: dict[str, Any]) -> str | None:
         if does.partition(".")[0] not in MAY_RUN:
             return f"{does} needs an administrator; a member's routine switches things ({', '.join(sorted(MAY_RUN))})"
-        if not (acted := set(_things(step)) | named(hass, step.get("data") or {})):
+        if does.startswith("script.") and does.partition(".")[2] not in SCRIPT_OWN:  # script.<its first name>: no thing to check
+            return f"run a script with the action script.turn_on and the script's entity id, not {does}"
+        if not (acted := set(_step_acts_on(hass, step)[0]) | named(hass, step.get("data") or {})):
             return f"{does} has to name the things it switches"
         for eid in sorted(acted):
             if hass.states.get(eid) is None:
@@ -333,6 +435,8 @@ def _why_not(hass: HomeAssistant, config: Any, *, person: str, allowed, permitte
                 return f"Home Assistant doesn't let this account switch {eid}"
             if any(guarded(hass, e) for e in touches(hass, eid)):
                 return "a routine that moves a lock, an alarm or a garage door needs an administrator"
+            if hides(hass, eid):
+                return f"{eid} works out what it switches when it runs, so a routine that runs it needs an administrator"
             if why := kept(eid, None, True):
                 return why
         return None

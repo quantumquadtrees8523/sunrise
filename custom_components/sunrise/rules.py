@@ -37,6 +37,25 @@ RUNS_OTHERS = ("script", "scene", "automation")  # switching one of these switch
 HOURS = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*(?:-|to|–)\s*(\d{1,2}):(\d{2})\s*$")
 
 
+def _steps(hass: HomeAssistant, entity_id: str) -> Any | None:
+    """A script's or a routine's own steps as they were written, or None when Home Assistant doesn't hold them."""
+    from homeassistant.helpers.entity_component import DATA_INSTANCES  # noqa: PLC0415
+
+    domain = entity_id.split(".", 1)[0]
+    component = (hass.data.get(DATA_INSTANCES) or {}).get(domain) if domain in ("script", "automation") else None
+    written = getattr(component.get_entity(entity_id), "raw_config", None) if component else None
+    if not isinstance(written, dict):
+        return None
+    return written.get("sequence") if domain == "script" else written.get("actions") or written.get("action")
+
+
+def hides(hass: HomeAssistant, entity_id: str) -> bool:
+    """Whether this, or a script or routine it runs, works out what it acts on only when it runs (a template)."""
+    from .routines import acts_on  # noqa: PLC0415
+
+    return any(acts_on(hass, steps)[1] for eid in touches(hass, entity_id) if (steps := _steps(hass, eid)) is not None)
+
+
 def _in(hass: HomeAssistant, entity_id: str) -> set[str]:
     """What else moves when this is switched: a group's things, and everything a script, scene or routine names."""
     state = hass.states.get(entity_id)
@@ -57,6 +76,10 @@ def _in(hass: HomeAssistant, entity_id: str) -> set[str]:
         from homeassistant.components.automation import areas_in_automation as rooms, devices_in_automation as devices, entities_in_automation as things  # noqa: PLC0415
     ents = er.async_get(hass)
     found |= set(things(hass, entity_id))
+    if (steps := _steps(hass, entity_id)) is not None:  # what Home Assistant's own list leaves out: `all`, labels, script.<name>
+        from .routines import acts_on  # noqa: PLC0415
+
+        found |= set(acts_on(hass, steps)[0])
     found |= {e.entity_id for d in devices(hass, entity_id) for e in er.async_entries_for_device(ents, d)}
     in_rooms = set(rooms(hass, entity_id))
     return found | ({e for e in hass.states.async_entity_ids() if room_of(hass, e) in in_rooms} if in_rooms else set())
