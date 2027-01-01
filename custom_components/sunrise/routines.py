@@ -34,9 +34,11 @@ import re
 import uuid
 from typing import Any
 
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.template import is_template_string
 
 from .house import SCRIPT_OWN, TARGET_KEYS, _record, guarded, named, nearest
 from .store import Store
@@ -47,6 +49,7 @@ ENTITY_ID = re.compile(r"\b([a-z_]+\.[a-z0-9_]+)\b")
 SOUND = ("media_player.", "tts.", "notify.")
 SUGGESTION = "suggestion_"
 SUGGESTED_LABEL = "Suggested"
+OWN_KIND = frozenset({"script", "automation", "scene", "group"})  # as well as Platform's: their actions move only their own
 NOT_STEPS = frozenset({"data", "data_template", "target", "metadata"})
 
 
@@ -79,7 +82,8 @@ def _ids(value: Any) -> list[str]:
 
 
 def _templated(value: Any) -> bool:
-    return isinstance(value, str) and ("{{" in value or "{%" in value)
+    """Whether Home Assistant works this out when it runs. Its own test: a comment, {# #}, makes a template too."""
+    return isinstance(value, str) and is_template_string(value)
 
 
 def _step_acts_on(hass: HomeAssistant, step: dict[str, Any]) -> tuple[list[str], bool]:
@@ -103,7 +107,7 @@ def _step_acts_on(hass: HomeAssistant, step: dict[str, Any]) -> tuple[list[str],
         hidden = hidden or not script
     target: dict[str, list[str]] = {}
     for place in (step, step.get("target"), step.get("data"), step.get("data_template")):
-        hidden = hidden or _templated(place)  # a target or data that is one template, worked out when it runs
+        hidden = hidden or not isinstance(place, dict | None)  # a target or data that is one template, worked out when it runs
         for key in TARGET_KEYS & set(place) if isinstance(place, dict) else ():
             ids = _ids(place[key])
             hidden = hidden or _templated(place[key]) or any(_templated(i) for i in ids)
@@ -123,8 +127,10 @@ def _step_acts_on(hass: HomeAssistant, step: dict[str, Any]) -> tuple[list[str],
         from homeassistant.helpers.target import TargetSelection, async_extract_referenced_entity_ids  # noqa: PLC0415
 
         chosen = async_extract_referenced_entity_ids(hass, TargetSelection(target), expand_group=False)
+        # lock.unlock on a room moves its locks; zwave_js.set_value on a device can move anything that device is.
+        kind = domain in Platform or domain in OWN_KIND or hass.states.async_entity_ids_count(domain)
         found += sorted(e for e in chosen.referenced | chosen.indirectly_referenced
-                        if domain == "homeassistant" or e.split(".", 1)[0] == domain)
+                        if not kind or e.split(".", 1)[0] == domain)
     return found, hidden
 
 
@@ -393,7 +399,7 @@ def _why_not(hass: HomeAssistant, config: Any, *, person: str, allowed, permitte
         if isinstance(v, list):
             return next((why for x in v if (why := walk(x))), None)
         if isinstance(v, str):
-            return "templates need an administrator" if "{{" in v or "{%" in v else None
+            return "templates need an administrator" if _templated(v) else None
         if not isinstance(v, dict):
             return None
         if any(_templated(k) for k in v):  # Home Assistant works out a templated key when it runs, too

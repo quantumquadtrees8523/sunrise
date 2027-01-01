@@ -8,11 +8,12 @@ from pathlib import Path
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
-from pytest_homeassistant_custom_component.common import async_mock_service
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import llm
 from homeassistant.setup import async_setup_component
@@ -262,6 +263,7 @@ NOT_HERS = {
     "a script by its own name": _routine({"action": "script.let_in"}),
     "a template": _routine(_on(LAMP, brightness_pct="{{ states('sensor.x') }}")),
     "a hidden template target": _routine({"action": "light.turn_on", "target": {"entity_id": "{{ 'lock.front_door' }}"}}),
+    "a template behind a comment": _routine({"action": "script.turn_on", "target": "{# x #}{'entity_id': 'script.let_in'}", "data": {"entity_id": LAMP}}),
     "a shell command": _routine({"action": "shell_command.x"}),
     "a restart": _routine(_on(LAMP, action="homeassistant.restart")),
     "another agent": _routine({"action": "conversation.process", "data": {"text": "unlock the door"}}),
@@ -367,6 +369,9 @@ UNSEEN = {  # each moves the front door's lock without naming it where the check
     "a target worked out when it runs": {"action": "lock.unlock", "target": {"entity_id": "{{ 'lock.front_door' }}"}},
     "an action worked out when it runs": {"service_template": "{{ 'lock.unlock' }}", "target": {"entity_id": LAMP}},
     "a target that is one template": {"action": "lock.unlock", "target": "{{ {'entity_id': 'lock.front_door'} }}"},
+    "a target behind a comment": {"action": "lock.unlock", "target": "{# x #}{'entity_id': 'lock.front_door'}"},
+    "an action behind a comment": {"action": "{# x #}script.let_in"},
+    "the lock's device, by another integration's action": {"action": "zwave_js.set_value", "target": {"device_id": "DEVICE"}},
     "the lock by its id in the registry": {"action": "lock.unlock", "target": {"entity_id": "REGISTRY ID"}},
     "a scene made up on the spot": {"action": "scene.apply", "data": {"entities": {"lock.front_door": "unlocked"}}},
     "a script by the name it had first": {"action": "script.orig"},
@@ -389,6 +394,12 @@ async def test_a_routine_that_moves_a_lock_needs_a_yes_however_it_names_it(hass:
     step = UNSEEN[what]
     if what == "the lock by its id in the registry":
         step = {**step, "target": {"entity_id": lock.id}}
+    if what == "the lock's device, by another integration's action":
+        entry = MockConfigEntry(domain="demo")
+        entry.add_to_hass(hass)
+        device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={("demo", "hall")})
+        er.async_get(hass).async_update_entity(lock.entity_id, device_id=device.id)
+        step = {**step, "target": {"device_id": device.id}}
     config = _routine(step, _on(LAMP, ISLAND))
     asked = (await call(hass, "routine", {"op": "save", "config": config}, user_id=alex)).data
     assert asked["saved"] is False and asked["guarded"] and "says yes" in asked["why"], asked
