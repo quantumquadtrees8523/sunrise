@@ -34,6 +34,7 @@ from .store import Store
 DOWN = ("unavailable",)
 # Ways to name targets inside an action's data; `act` takes its things only in entity_ids, where each is checked.
 TARGET_KEYS = frozenset({"entity_id", "device_id", "area_id", "floor_id", "label_id"})
+SCRIPT_OWN = frozenset({"turn_on", "turn_off", "toggle", "reload"})  # script.<anything else> runs the script of that name
 NO_READING = ("unknown",)
 SKIP_DOMAINS = ("update", "event", "persistent_notification", "conversation", "tts", "stt", "wake_word", "assist_satellite_hidden")
 NOT_DEVICES = ("automation", "script", "scene", "zone", "person", "sun", "update", "event", "input_boolean", "input_number",
@@ -165,7 +166,8 @@ def named(hass: HomeAssistant, value: Any) -> set[str]:
         return named(hass, [*value, *value.values()])
     if isinstance(value, list | tuple | set):
         return {eid for v in value for eid in named(hass, v)}
-    return {eid for part in value.split(",") if (eid := part.strip()) and "." in eid and hass.states.get(eid)} if isinstance(value, str) else set()
+    # In lower case, as Home Assistant reads an id: LOCK.FRONT_DOOR is the front door's lock.
+    return {eid for part in value.split(",") if (eid := part.strip().lower()) and "." in eid and hass.states.get(eid)} if isinstance(value, str) else set()
 
 
 # What `undo` can put back exactly as it was. Never a lock, alarm, garage door or gate (guarded): moving one of those
@@ -243,17 +245,29 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
     `permitted` is Home Assistant's own permission for the person asking to control it (access.controls):
     a thing it says no to is NOT ALLOWED and isn't tried. An action Home Assistant keeps for administrators
     comes back NOT ALLOWED too. `kept` is the house rules (rules.py): a thing it has a reason for is ADMIN ONLY
-    and isn't tried."""
+    and isn't tried. A thing named in `data` (speakers to join) passes the same checks, or nothing is done."""
     data = dict(data or {})
-    domain, _, service = (action or "").partition(".")
+    domain, _, service = (action or "").lower().partition(".")
     if not domain or not service or not hass.services.has_service(domain, service):
         raise HomeAssistantError(f"{action!r} isn't an action this Home Assistant has")
+    if domain == "script" and service not in SCRIPT_OWN:  # script.<its name> runs that script, whatever entity_ids says
+        raise HomeAssistantError(f"run a script with action script.turn_on and script.{service} in entity_ids; nothing was done")
+    # In lower case, as Home Assistant reads an id, so every check below is about the thing that would move.
+    entity_ids = [eid.strip().lower() for eid in entity_ids or () if isinstance(eid, str)]
     if not entity_ids:
         raise HomeAssistantError("name the things to act on in entity_ids (from house_map); nothing was done")
     if smuggled := sorted(TARGET_KEYS & set(data)):
         raise HomeAssistantError(f"name the things in entity_ids, not in data ({', '.join(smuggled)}); nothing was done")
-    if kept and (why := next((w for eid in named(hass, data) if (w := kept(eid, action))), None)):  # say, speakers to join
-        raise HomeAssistantError(f"nothing was done: {why}")
+    for eid in sorted(named(hass, data)):  # say, speakers to join
+        if allowed is not None and not allowed(eid):
+            raise HomeAssistantError(f"nothing was done: {eid} isn't exposed to voice assistants")
+        if permitted is not None and not permitted(eid):
+            raise HomeAssistantError(f"nothing was done: this account may look at {eid} but not switch it")
+        if kept and (why := kept(eid, action)):
+            raise HomeAssistantError(f"nothing was done: {why}")
+        if guarded(hass, eid) and not confirmed:
+            raise HomeAssistantError("nothing was done: locks, alarms and garage doors move only after the person says yes "
+                                     "in this conversation (confirmed=true)")
     rows: list[dict[str, Any]] = []
     todo: list[str] = []
     for eid in dict.fromkeys(entity_ids):
