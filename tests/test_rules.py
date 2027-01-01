@@ -284,20 +284,52 @@ NOT_HERS = {
     "a name in capitals in the data": _routine(_on("media_player.kitchen", action="media_player.join", group_members=["SWITCH.GARAGE_PLUG"])),
     "a template for a key": _routine(_on(LAMP, **{"{{ 'entity_id' }}": "script.let_in"})),
     "the old data_template": _routine({"action": "light.turn_on", "target": {"entity_id": LAMP}, "data_template": {"brightness_pct": 40}}),
+    # A script keeps the name it was first called by when it's renamed, and Home Assistant's own list of what a
+    # script uses leaves out a script run by that name, `all`, and anything worked out when it runs.
+    "a script by the name it had first": _routine({"action": "script.orig"}, _on(LAMP)),
+    "a script that runs another by its name": _routine(_on("script.round", action="script.turn_on")),
+    "a script that unlocks every lock": _routine(_on("script.every", action="script.turn_on")),
+    "a script that works it out when it runs": _routine(_on("script.worked_out", action="script.turn_on")),
 }
+UNLOCK = {"action": "lock.unlock", "target": {"entity_id": "lock.front_door"}}
+SCRIPTS = {"let_in": {"sequence": [UNLOCK]}, "orig": {"sequence": [UNLOCK]},
+           "round": {"sequence": [{"action": "script.let_in"}]},
+           "every": {"sequence": [{"action": "lock.unlock", "target": {"entity_id": "all"}}]},
+           "worked_out": {"sequence": [{"action": "lock.unlock", "target": {"entity_id": "{{ 'lock.front_door' }}"}}]}}
+
+
+async def _scripts(hass: HomeAssistant) -> None:
+    """Scripts that unlock the front door, each exposed; `orig` was renamed, and is script.front now."""
+    assert await async_setup_component(hass, "script", {"script": SCRIPTS})
+    er.async_get(hass).async_update_entity("script.orig", new_entity_id="script.front")
+    await hass.async_block_till_done()
+    assert hass.states.get("script.orig") is None and hass.services.has_service("script", "orig")
+    for name in ("let_in", "front", "round", "every", "worked_out"):
+        async_expose_entity(hass, "conversation", f"script.{name}", True)
 
 
 @pytest.mark.parametrize("what", NOT_HERS)
 async def test_a_members_routine_only_does_what_they_could_by_asking(hass: HomeAssistant, house, what: str) -> None:
     _, robin = await _people(hass)
-    assert await async_setup_component(hass, "script", {"script": {"let_in": {"sequence": [{"action": "lock.unlock", "target": {"entity_id": "lock.front_door"}}]}}})
-    async_expose_entity(hass, "conversation", "script.let_in", True)
+    await _scripts(hass)
     async_expose_entity(hass, "conversation", "switch.garage_plug", False)
     hass.states.async_set("media_player.kitchen", "idle", {})
     async_expose_entity(hass, "conversation", "media_player.kitchen", True)
     res = (await call(hass, "routine", {"op": "save", "config": NOT_HERS[what], "confirmed": True}, user_id=robin)).data
     assert res["ok"] is False and res["saved"] is False and res["why"], res
     assert Path(hass.config.path("automations.yaml")).read_text(encoding="utf-8") == "[]\n"
+
+
+async def test_a_member_is_told_why_in_terms_of_the_thing_itself(hass: HomeAssistant, house) -> None:
+    _, robin = await _people(hass)
+    async_expose_entity(hass, "conversation", "switch.garage_plug", False)
+    hass.states.async_set("media_player.kitchen", "idle", {})
+    async_expose_entity(hass, "conversation", "media_player.kitchen", True)
+    for what, why in (("a template for a key", "templates need an administrator"),
+                      ("a name in capitals in the data", "switch.garage_plug isn't exposed"),  # read as Home Assistant reads it
+                      ("a name in capitals", "SCRIPT.LET_IN isn't one thing's entity id")):
+        res = (await call(hass, "routine", {"op": "save", "config": NOT_HERS[what]}, user_id=robin)).data
+        assert res["saved"] is False and why in res["why"], (what, res)
 
 
 async def test_a_thing_is_the_same_thing_however_an_action_names_it(hass: HomeAssistant, house) -> None:
@@ -334,20 +366,30 @@ UNSEEN = {  # each moves the front door's lock without naming it where the check
     "the hall, as a room": {"action": "lock.unlock", "target": {"area_id": "hall"}},
     "a target worked out when it runs": {"action": "lock.unlock", "target": {"entity_id": "{{ 'lock.front_door' }}"}},
     "an action worked out when it runs": {"service_template": "{{ 'lock.unlock' }}", "target": {"entity_id": LAMP}},
+    "a target that is one template": {"action": "lock.unlock", "target": "{{ {'entity_id': 'lock.front_door'} }}"},
+    "the lock by its id in the registry": {"action": "lock.unlock", "target": {"entity_id": "REGISTRY ID"}},
+    "a scene made up on the spot": {"action": "scene.apply", "data": {"entities": {"lock.front_door": "unlocked"}}},
+    "a script by the name it had first": {"action": "script.orig"},
+    "a script that runs another by its name": {"action": "script.turn_on", "target": {"entity_id": "script.round"}},
+    "a script that unlocks every lock": {"action": "script.turn_on", "target": {"entity_id": "script.every"}},
+    "a script that works it out when it runs": {"action": "script.turn_on", "target": {"entity_id": "script.worked_out"}},
+    "a script nobody has": {"action": "script.nothing_of_the_kind"},
 }
 
 
 @pytest.mark.parametrize("what", UNSEEN)
 async def test_a_routine_that_moves_a_lock_needs_a_yes_however_it_names_it(hass: HomeAssistant, house, what: str) -> None:
     alex, _ = await _people(hass)
-    assert await async_setup_component(hass, "script", {"script": {"let_in": {"sequence": [{"action": "lock.unlock", "target": {"entity_id": "lock.front_door"}}]}}})
-    async_expose_entity(hass, "conversation", "script.let_in", True)
+    await _scripts(hass)
     hall = ar.async_get(hass).async_get_or_create("Hall")
     assert hall.id == "hall"
     lock = er.async_get(hass).async_get_or_create("lock", "demo", "hall", suggested_object_id="hall_door")
     er.async_get(hass).async_update_entity(lock.entity_id, area_id=hall.id)
     hass.states.async_set(lock.entity_id, "locked", {"friendly_name": "Hall door"})
-    config = _routine(UNSEEN[what], _on(LAMP, ISLAND))
+    step = UNSEEN[what]
+    if what == "the lock by its id in the registry":
+        step = {**step, "target": {"entity_id": lock.id}}
+    config = _routine(step, _on(LAMP, ISLAND))
     asked = (await call(hass, "routine", {"op": "save", "config": config}, user_id=alex)).data
     assert asked["saved"] is False and asked["guarded"] and "says yes" in asked["why"], asked
     # Made with nobody's yes (a suggestion, as a nightly run makes them), it's never saved at all.
@@ -356,6 +398,29 @@ async def test_a_routine_that_moves_a_lock_needs_a_yes_however_it_names_it(hass:
         assert res["saved"] is False and "lock" in res["why"], res
     assert Path(hass.config.path("automations.yaml")).read_text(encoding="utf-8") == "[]\n"
     assert (await call(hass, "routine", {"op": "save", "config": config, "confirmed": True}, user_id=alex)).data["saved"]
+
+
+async def test_what_a_step_sends_is_not_a_step(hass: HomeAssistant, house) -> None:
+    """A notification's button has an `action` of its own, and a template there hides nothing about what's switched."""
+    button = {"action": "notify.notify", "data": {"message": "The lights came on", "data": {"actions": [{"action": "{{ 'DIM' }}", "title": "Dim them"}]}}}
+    made = (await call(hass, "routine", {"op": "suggest", "config": _routine(_on(LAMP, ISLAND), button)}, user_id=SPEAKER)).data
+    assert made["saved"] and made["guarded"] == [], made
+
+
+async def test_a_house_rule_holds_through_a_script_however_the_script_names_things(hass: HomeAssistant, house) -> None:
+    alex, robin = await _people(hass)
+    warmer = async_mock_service(hass, "climate", "set_temperature")
+    warm = {"action": "climate.set_temperature", "data": {"temperature": 25}}
+    assert await async_setup_component(hass, "script", {"script": {
+        "warm_all": {"sequence": [{**warm, "target": {"entity_id": "all"}}]},
+        "warm": {"sequence": [{**warm, "target": {"entity_id": HEAT}}]},
+        "cosy": {"sequence": [{"action": "script.warm"}]}}})
+    for name in ("warm_all", "cosy"):
+        async_expose_entity(hass, "conversation", f"script.{name}", True)
+    await _said(hass, alex, "Only I change the heating", things=[HEAT])
+    for eid in ("script.warm_all", "script.cosy"):
+        assert await _act(hass, robin, "script.turn_on", eid) == {eid: "ADMIN ONLY"}
+    assert warmer == []
 
 
 async def test_a_suggestion_for_a_room_is_held_to_what_is_exposed_in_it(hass: HomeAssistant, house) -> None:
