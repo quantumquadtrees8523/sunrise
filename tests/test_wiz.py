@@ -5,6 +5,8 @@ protocol on 127.0.0.x (the sample house's 10.0.0.x), so the diagnosis sorts each
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from pytest_homeassistant_custom_component.common import mock_config_flow, mock_platform
 
@@ -164,3 +166,43 @@ async def test_network_check(hass: HomeAssistant, bulbs) -> None:
     assert d["network_devices"]["unreachable"] >= 8
     assert d["signal"][0]["device"] == "Kitchen Island 1" and d["signal"][0]["from"] == "wiz"  # weakest first, read live
     assert not any("External IP" in k for k in d["router"]["sensors"])  # the house's public address is never needed
+
+
+def test_search_hears_replies_when_sending_takes_longer_than_the_wait(monkeypatch) -> None:
+    """On a small board, sending to a whole /24 took longer than discover_timeout, and the search heard one bulb."""
+    clock = [0.0]
+    macs = [f"aabbcc0000{i:02x}" for i in range(7)]
+
+    class SlowSocket:
+        def __init__(self, *a):
+            self.waiting = []
+            self.sends = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def setsockopt(self, *a):
+            pass
+
+        def settimeout(self, wait):
+            self.wait = wait
+
+        def sendto(self, data, addr):
+            clock[0] += 0.02  # 254 addresses: 5 s a round, longer than the whole timeout
+            self.sends += 1
+            if self.sends == 1:  # every bulb answers the first packet
+                self.waiting = [(json.dumps({"result": {"mac": m}}).encode(), (f"10.0.0.{n + 1}", 38899)) for n, m in enumerate(macs)]
+
+        def recvfrom(self, size):
+            if self.waiting:
+                return self.waiting.pop(0)
+            clock[0] += self.wait
+            raise TimeoutError
+
+    monkeypatch.setattr(N.socket, "socket", SlowSocket)
+    monkeypatch.setattr(N.time, "monotonic", lambda: clock[0])
+    found = N.wiz_discover(N.Net(discover_timeout=2.5, broadcast=False), ["10.0.0.0/24"])
+    assert sorted(found) == macs

@@ -135,33 +135,38 @@ def subnet_of(ip: str) -> str | None:
 def wiz_discover(net: Net, subnets: list[str]) -> dict[str, str]:
     """Every WiZ device that answers on the LAN: mac -> ip. A broadcast (what the WiZ app and HA send)
     plus the same packet to each address of the subnets, because some routers don't pass broadcasts
-    between wired and Wi-Fi clients."""
+    between wired and Wi-Fi clients. Sent twice, and `discover_timeout` is time spent listening: sending
+    to a whole /24 can take longer than that by itself, so replies are read while sending too."""
     msg = json.dumps({"method": "registration",
                       "params": {"phoneMac": "AAAAAAAAAAAA", "register": False, "phoneIp": "1.2.3.4", "id": "1"}}).encode()
     targets = (["255.255.255.255"] if net.broadcast else []) + sweep_targets(subnets, net)
     found: dict[str, str] = {}
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        s.settimeout(0.2)
-        start = time.monotonic()
-        end = start + net.discover_timeout
-        sent = 0
-        while time.monotonic() < end:
-            if sent < 2 and time.monotonic() >= start + sent * net.discover_timeout / 2:  # now, and halfway
-                sent += 1
-                for t in targets:
-                    with contextlib.suppress(OSError):
-                        s.sendto(msg, (_lan(t), net.wiz_port))
+
+        def hear(wait: float) -> bool:
+            """Take one reply, waiting at most `wait` seconds; False when none came."""
+            s.settimeout(wait)
             try:
                 data, addr = s.recvfrom(4096)
-            except TimeoutError:
-                continue
-            except OSError:
-                break
+            except OSError:  # nothing waiting, or timed out
+                return False
             with contextlib.suppress(ValueError, AttributeError):
                 mac = norm_mac((json.loads(data.decode("utf-8", "replace")).get("result") or {}).get("mac"))
                 if len(mac) == 12:
                     found[mac] = addr[0]
+            return True
+
+        for _ in range(2):
+            for i, t in enumerate(targets):
+                with contextlib.suppress(OSError):
+                    s.sendto(msg, (_lan(t), net.wiz_port))
+                if i % 16 == 0:
+                    while hear(0):  # what has come back so far, without waiting
+                        pass
+            end = time.monotonic() + net.discover_timeout / 2
+            while (left := end - time.monotonic()) > 0:
+                hear(min(0.2, left))
     return found
 
 
