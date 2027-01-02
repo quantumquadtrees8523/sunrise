@@ -81,7 +81,7 @@ folder to see which boxes are known. If there's more than one and the owner
 didn't say which, ask.
 
 If the calling skill can also write to the box (for example Sunrise's
-`memory_write`), it may keep a second copy there. The client-side copy is the
+`notes` op=write), it may keep a second copy there. The client-side copy is the
 one that matters.
 
 ### Step 0: read it

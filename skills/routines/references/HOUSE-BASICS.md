@@ -1,4 +1,4 @@
-# House basics (read by every skill)
+# House basics (read by every guide)
 
 How to look after a house that runs on Home Assistant, safely, for someone who isn't technical. Not a
 skill by itself: every skill follows it.
@@ -31,8 +31,8 @@ carry a prefix), and take its arguments from its own description, not from here.
 
 | The person needs to | With Console | With no such tool |
 |---|---|---|
-| add a device or a service, sign in to its maker, type its code | `connect`, with its name: it does the setup and shows each question as a screen | `discovered` for one that needs only a yes; otherwise one sentence: what it needs, and that it waits in the house's list of found devices |
-| see or change a device's settings (its name, room, parts, options), or an app's own settings | `screen` | make the change for them (`registry_edit`); say plainly what you can't change |
+| add a device or a service, sign in to its maker, type its code | `connect`, with its name: it does the setup and shows each question as a screen | `change` device.add for one that needs only a yes; otherwise one sentence: what it needs, and that it waits in the house's list of found devices |
+| see or change a device's settings (its name, room, parts, options), or an app's own settings | `screen` | make the change for them (`change` thing.rename, thing.move); say plainly what you can't change |
 | give a key or a password | `vault`: they type it into a field, and you only ever see `vault:<id>` | it stays with them, never in the chat and never in memory |
 | have something looked up | `search`: you search, they don't | your own web search tool; with none, say you can't look it up |
 
@@ -41,19 +41,20 @@ screen you have not seen in this run: the makers change them.
 
 ## Tools
 
-These skills assume the Sunrise integration's tools, reached through Home Assistant's MCP
-Server (endpoint `/api/mcp/sunrise`). Their names are `house_map`, `act`, `audit`,
-`diagnose_device`, `fix_device`, `registry_edit`, `discovered`, `routine`, `changes`, `undo`, `backup`, `update`, `network_check`, `usage`,
-`list_skills`, `get_skill`, `skill_update`, `memory_list`, `memory_read`, `memory_write`, `memory_delete`,
-`behavior_log`, `behavior_revert`, `log_run`, `house_rules`. When several of Home Assistant's APIs are combined, the same tools appear
-with a prefix, such as `sunrise__house_map`.
+These guides use the Sunrise integration's general tools, reached through Home Assistant's MCP Server (endpoint
+`/api/mcp/sunrise`). Their names are `look`, `act`, `change`, `guide`, `notes`. When several of Home Assistant's APIs are
+combined, the same tools appear with a prefix, such as `sunrise__look`.
+
+- "`look` about=device" means `look` with `about` = device and `name` = what people call it. Anything more goes in `details`.
+- "`change` thing.rename" means `change` with `do` = thing.rename. Called with only `do`, it says what it takes and changes nothing.
+- `act` switches or sets something now and reads it back.
 
 No integration? Use what you have (HA's own MCP tools, ha-mcp, the REST API) and keep every rule
 below. Where a step needs a tool you don't have, say so plainly instead of guessing.
 
 ## Start every run the same way
 
-1. `house_map`. Its `setup` says the install type, the HA version and how the house is reached,
+1. `look` about=house. Its `setup` says the install type, the HA version and how the house is reached,
    detected fresh. `house.md` in memory holds what only people know: the provider, the router, quirks.
 2. Use both so you never give a wrong instruction (no HAOS add-on steps on a Container
    install, no router web page steps on a router that has none).
@@ -68,22 +69,21 @@ Assistant as `sensor.sunrise_memory`):
 - `playbooks/<thing>.md`: how one router, brand or system works here (pages, quirks, what its numbers mean).
 - `suggestions.md`: every idea already pitched and what the person said, so it isn't pitched twice.
 - `onboarding.md`: how far the welcome walk-through got, so it picks up at the right stage.
-- `glossary.md`: ideas already explained to this person, in this house's words.
 - `log.md`: dated runs, newest first.
 
-Read the files that bear on the request before you start (`memory_list`, `memory_read`). They are
+Read the files that bear on the request before you start (`notes` op=read). They are
 dated claims: re-check anything that changes over time. At the end, save what you verified and
-what the person told you they prefer (`memory_write`, the whole file, with a date on each fact),
-replacing what turned out wrong. Never save a password, key or token: `memory_write` refuses one and
+what the person told you they prefer (`notes` op=write, the whole file, with a date on each fact),
+replacing what turned out wrong. Never save a password, key or token: it refuses one and
 says where it goes instead (Console's vault when the house has it; otherwise it stays with the person).
 
 ## Your behavior is kept in git
 
-The skills and the memory files are a git repository in `<config>/sunrise/`. Every `skill_update`,
-`memory_write` and `memory_delete` is one commit with your reason, so give a reason a person would
-understand. `behavior_log` shows what changed, who did it and why; `behavior_revert` puts a commit
+The skills and the memory files are a git repository in `<config>/sunrise/`. Every one written or deleted
+is one commit with your reason, so give a reason a person would
+understand. `notes` op=history shows what changed, who did it and why; `notes` op=revert puts a commit
 or one file back with a new commit. History is never rewritten. This covers your behavior only:
-changes to the house itself are in `changes` and go back with `undo`, and a checkpoint (`backup`)
+changes to the house itself are in `look` about=changes and go back with `change` undo, and a checkpoint (`change` backup.create)
 is the way back when the whole house is broken.
 
 ## The router
@@ -95,14 +95,15 @@ down the old value first, change one setting, and run the same check again.
 
 ## Find, act, read back
 
-1. **Find** the real thing: `house_map` (rooms, devices, states). Use the entity ids it gives you,
+1. **Find** the real thing: `look` about=house (rooms, devices, states), or about=device for one in full: every part,
+   its value, what it accepts. Use the entity ids it gives you,
    never invented ones. If two things match, ask which one, in the person's words.
 2. **Act** with `act`. It performs the action and reads the state back.
 3. **Read back.** Report exactly what `act` says:
    - `CHECKED`: it shows the new state now. You may say it's done.
    - `NOT CONFIRMED`: the call went through but the state didn't change in time. Say so.
    - `UNREACHABLE`: it reads `unavailable`. It was not tried. Don't retry it; offer to find out
-     why with `diagnose_device`.
+     why with `look` about=problems.
    - `NOT EXPOSED`: the household hasn't shared it with voice assistants, so Sunrise can't switch
      it either. It was not tried. Say so in one sentence ("the hall lamp isn't shared with me"), that
      an administrator can share it, and leave the choice to them. Never reach it another way: not
@@ -116,7 +117,7 @@ Never claim a change without proof from this run. Never retry a device that is u
 - One tap or one sentence for what only they can do; at most 3 numbered steps when it takes their hands.
 - Use the names they see (the room and the device name), never ids or addresses unless asked.
 - A term they may not know: explain it in one plain sentence as you go, and say they can ask
-  "explain <term>" for more.
+  for more.
 - Every change: say in a few words how to undo it.
 
 ## Internet
@@ -127,5 +128,5 @@ you say "I can't look that up without the internet" and carry on with what you c
 
 ## Logging
 
-At the end of a skill run, call `log_run` with what you tried, the outcome and the rubric checks
+At the end of a longer run, `change` run.record with what you tried, the outcome and the rubric checks
 (see RUBRIC.md). A run that missed a check is what the next edit to that skill learns from.

@@ -1,6 +1,6 @@
 ---
 name: device-diagnosis
-description: Finds out why a device is unavailable, flaky, slow or doing the wrong thing, and fixes it in order, for someone who isn't technical - what is off on purpose, read the house's own records, find the failing layer (power, network, the maker's service, the device, the house's own setup), fix everything software can, leave the person only what needs their hands (a switch, a battery, a sign-in on a screen in the chat), verify by reading back, then save what was learned to memory. Looks at the hardware itself when the owner allows a camera or sends a photo. Use when a device can't be reached, responds late, shows the wrong state, or someone asks "why isn't this working?".
+description: Find out why something is unreachable, slow or wrong and fix it, or work out how to do something with a device. Its parts: wifi-diagnosis (several things keep dropping), undo (put changes back, or a whole checkpoint).
 ---
 
 # Device diagnosis
@@ -18,7 +18,7 @@ hands, eyes and sign-ins, one at a time; never for a number, an address, a setti
 
 - A device that is off on purpose is not a failure. Ask before you count it.
 - One change, then the same check again. Date every observation; re-read anything that could have changed.
-- `backup` before changing Home Assistant's own setup (registry, an integration, an address).
+- `change` backup.create before changing Home Assistant's own setup (registry, an integration, an address).
 - Never reset a device to factory settings, remove it, or pair it again yourself: those are the
   owner's steps, and only after the cheaper rungs failed.
 - Locks, alarms, garage doors and heat: diagnose by reading only. No test action without a yes in the moment.
@@ -31,7 +31,7 @@ hands, eyes and sign-ins, one at a time; never for a number, an address, a setti
 
 ## Memory
 
-Start: `memory_read` `house.md`, `owner.md`, `log.md` and any `playbooks/` file for this brand or
+Start: `notes` op=read `house.md`, `owner.md`, `log.md` and any `playbooks/` file for this brand or
 connection type. Skip what is known; re-check what could have changed. End: update them (phase 7).
 
 ## Phase 0: ground truth (ask once)
@@ -45,15 +45,26 @@ Read first (phase 1 tells you since when, and what else dropped), then ask only 
 Exit: the device(s) in question, the symptom in one sentence, and the test device if a different
 one is needed (from `house.md`, else ask once).
 
+## When nothing is broken: "how do I ...?", "can it ...?", "make it ..."
+
+Three steps, no more:
+
+1. `look` about=device (or about=app) with its name. Most answers are in it: the inputs, modes, ranges and settings it
+   accepts are what it can do here, and `act` takes them as they are.
+2. Not in there: search once for its maker, model and the thing wanted (your search tool; Console's is `search`).
+3. Then either do it and read it back (`act`, `CHECKED`, and put a test back as it was), or say plainly that it needs a
+   person, and the one thing they do. If it would take a longer setup than that, say what it would take and stop there.
+
 ## Phase 1: read the records
 
-1. `house_map`: the device's state, room, how it connects, its integration.
-2. `diagnose_device` with the device as target: last seen, the integration's state, its maker,
+1. `look` about=device with its name: its state and room, every part it has and what each accepts, its settings and
+   diagnostic readings (battery, signal), what is switched off, and what isn't shared with the assistant.
+2. `look` about=problems with the device as target: last seen, the integration's state, its maker,
    model and how it connects, its address, recent errors in the log, and whether it answers on the
    network. A `tailor` line means Sunrise has no helper for this kind: the steps you give come
    from this maker and model's own pages (phase 3), not from a general guess.
-3. `audit`: is it disabled, renamed, duplicated, without a room, or one of many dead things?
-4. `network_check`: is the house's own link and router fine?
+3. `look` about=audit: is it disabled, renamed, duplicated, without a room, or one of many dead things?
+4. `look` about=network: is the house's own link and router fine?
 5. Others like it: are devices of the same brand, connection type, room or switch failing too?
 
 Exit: you know whether it is one device or a group, and what Home Assistant last heard from it.
@@ -95,9 +106,9 @@ Lowest rung that fits the evidence. After each, run phase 1's check again.
 
 | # | Action | When | Who |
 |---|---|---|---|
-| 1 | Point Home Assistant at the device's new address | it answers elsewhere | you (`fix_device`) |
-| 2 | Reload its integration | integration failed to load, or stale | you (`fix_device`) |
-| 3 | Switch a disabled thing back on, or correct its name or room | disabled, renamed, wrong room | you (`registry_edit` op=enable, rename, set_area; it says when an enabled thing starts answering) |
+| 1 | Point Home Assistant at the device's new address | it answers elsewhere | you (`change` device.reconnect or device.address) |
+| 2 | Reload its integration | integration failed to load, or stale | you (`change` device.reconnect or device.address) |
+| 3 | Switch a disabled thing back on, or correct its name or room | disabled, renamed, wrong room | you (`change` thing.enable, thing.rename, thing.move; it says when an enabled thing starts answering) |
 | 4 | Change one of its own options | the evidence points at a setting | show its settings (Console's `screen`); no such tool: say which setting, and that you can't change it from here |
 | 5 | Restart Home Assistant ("the house's software restarts; everything pauses for a minute") | several integrations stale after an update | you, with a yes |
 
@@ -129,11 +140,11 @@ A power-cycle is one off and one on. Flicking some devices several times resets 
 - `log.md`: date, symptom, evidence, each step and its result, the cause, proven or not, follow-ups.
 - `owner.md`: how they want this kind of thing handled.
 
-Then `log_run`.
+Then `change` run.record.
 
 ## Hands off to / called from
 
-Wi-Fi evidence: `wifi-diagnosis`. A change made things worse: `undo`.
+Wi-Fi evidence: `wifi-diagnosis`. A change made things worse: `change` undo.
 Called from `add-a-device`, `routines`, `improve-home`, `learn-the-house` and `welcome`.
 
 ## Words for the owner

@@ -19,21 +19,28 @@ It works out of the box, and you can change every part of it. It's free and open
 
 ## What's inside
 
-| Skill | Use it when | Needs the internet? |
-|---|---|---|
-| `welcome` | right after install, or "get started": learns the house, adds and names the devices Home Assistant found or left without a room (one list to correct), makes one routine with you to show how asking works, then looks for what would help most if you want; asks "keep going, or stop here?" after each step and picks up where you stopped. One administrator at a time; another can take over an unfinished one from the stage it reached | only if an idea in the last step uses a cloud service |
-| `learn-the-house` | first run, or "get to know my house": reads Home Assistant, asks at most five questions, fills memory, shows what it now knows | no |
-| `add-a-device` | "I bought a new light": identifies it, sets it up as far as it can, shows you the one sign-in or code it needs on a screen in the chat (when a layer on top has one), names it, puts it in its room, tests it | only to look up the device |
-| `routines` | "do X when Y": restates it, checks it, saves it, runs it once to test, puts things back; change or remove one the same way. It can also suggest routines from how the house is used: each suggestion is labelled "Suggested" and saved switched off (it runs only when someone taps it) or, when the owner asked for live suggestions, switched on; it becomes an ordinary routine once kept. Evidence includes what the house heard: a door, motion sensor or person changed and someone switched a thing by hand right after | no |
-| `device-diagnosis` | a device can't be reached, is flaky, slow or wrong: finds the failing layer, fixes what software can, and looks at the hardware if you allow a camera or send a photo | only to look up the device |
-| `wifi-diagnosis` | devices keep dropping or won't come back: measures, fixes what the house can from its side, and only then the router: a switch-off-and-on, a read with you signed in if you know your way around it, or a short note for whoever looks after your Wi-Fi | only to look up your router and devices |
-| `improve-home` | "how could my home be smarter?": at most five ideas, each with evidence from your house; searches what others have built before it reasons from memory, when it has a web search tool; builds the ones you pick; never pitches the same idea twice | only for ideas that use a cloud service |
-| `custom-cards` | "make me a dashboard", "add a card for the lights": the house's own dashboards from a card library in its look, catalog first, stock dashboards untouched; tested, checked on a real device, undoable | only to install the build tools the first time |
-| `music-assistant` | "play my workout playlist in the kitchen", "connect my Spotify", "move the music to the living room": for a house where Music Assistant is already set up. The one step that is yours is signing in to your music service; then it picks each room's right player, plays with read-back, moves rooms without restarting the song, handles the usual breakages, and remembers what worked | only to reach your music service |
-| `match-my-style` | "match my style", "shorter answers", "you're too wordy": measures how you write to the agent (length, tone, formatting), keeps a reply-style note in memory whose first line every agent sees on every turn, so replies match you; re-runs weekly when a layer on top schedules it, and changes the note only when your style really moves | no |
-| `undo` | "what did you change?", "put it back": lists recent changes and undoes them, smallest step first; "undo that" puts lights back exactly as they were | no |
-| `explain` | "what's an SSH key?", "what does that mean?": what it is with an everyday comparison, why it matters in your house right now, what you'd see or do, whether it's safe to ignore; then back to whatever you were doing | only to look the idea up |
-| `build-a-skill` | "make this repeatable": builds a skill from a request or from work just done, your way, tested | no |
+An agent is shown seven guides. Each is a longer job done well, read only when that job comes up.
+
+| Guide | Folder | Use it when | Needs the internet? |
+|---|---|---|---|
+| set-up | `welcome` | right after install, or "get started": learns the house, adds and names the devices Home Assistant found or left without a room (one list to correct), makes one routine with you to show how asking works, then looks for what would help most if you want; asks "keep going, or stop here?" after each step and picks up where you stopped. One administrator at a time; another can take over an unfinished one from the stage it reached | only if an idea in the last step uses a cloud service |
+| fix | `device-diagnosis` | a device can't be reached, is flaky, slow or wrong: finds the failing layer, fixes what software can, and looks at the hardware if you allow a camera or send a photo | only to look up the device |
+| routines | `routines` | "do X when Y": restates it, checks it, saves it, runs it once to test, puts things back; change or remove one the same way. It can also suggest routines from how the house is used: each suggestion is labelled "Suggested" and saved switched off (it runs only when someone taps it) or, when the owner asked for live suggestions, switched on; it becomes an ordinary routine once kept. Evidence includes what the house heard: a door, motion sensor or person changed and someone switched a thing by hand right after | no |
+| ideas | `improve-home` | "how could my home be smarter?": at most five ideas, each with evidence from your house; searches what others have built before it reasons from memory, when it has a web search tool; builds the ones you pick; never pitches the same idea twice | only for ideas that use a cloud service |
+| music | `music-assistant` | "play my workout playlist in the kitchen", "connect my Spotify", "move the music to the living room": for a house where Music Assistant is already set up. The one step that is yours is signing in to your music service; then it picks each room's right player, plays with read-back, moves rooms without restarting the song, handles the usual breakages, and remembers what worked | only to reach your music service |
+| dashboards | `custom-cards` | "make me a dashboard", "add a card for the lights": the house's own dashboards from a card library in its look, catalog first, stock dashboards untouched; tested, checked on a real device, undoable | only to install the build tools the first time |
+| teach | `build-a-skill` | "make this repeatable": builds a skill from a request or from work just done, your way, tested | no |
+
+Five more are parts of those. A guide sends the agent to one when it gets there, and it can be read by name; it isn't listed
+on its own, unless you change it, and then your copy is.
+
+| Part | Of | What it does | Needs the internet? |
+|---|---|---|---|
+| `learn-the-house` | set-up | first run, or "get to know my house": reads Home Assistant, asks at most five questions, fills memory, shows what it now knows | no |
+| `add-a-device` | set-up | "I bought a new light": identifies it, sets it up as far as it can, shows you the one sign-in or code it needs on a screen in the chat (when a layer on top has one), names it, puts it in its room, tests it | only to look up the device |
+| `wifi-diagnosis` | fix | devices keep dropping or won't come back: measures, fixes what the house can from its side, and only then the router: a switch-off-and-on, a read with you signed in if you know your way around it, or a short note for whoever looks after your Wi-Fi | only to look up your router and devices |
+| `undo` | fix | "what did you change?", "put it back": lists recent changes and undoes them, smallest step first; "undo that" puts lights back exactly as they were | no |
+| `match-my-style` | teach | "match my style", "shorter answers", "you're too wordy": measures how you write to the agent (length, tone, formatting), keeps a reply-style note in memory whose first line every agent sees on every turn, so replies match you; re-runs weekly when a layer on top schedules it, and changes the note only when your style really moves | no |
 
 **Who the skills are written for.** Someone who isn't technical, doesn't want to learn how a home system is
 wired and can't debug one. The agent does every step it can; what only a person can do (a sign-in, a button on a
@@ -164,11 +171,23 @@ Plain Markdown in `<config>/sunrise/memory/` that the agent writes and you can o
 
 ### Tools
 
-Served as the **Sunrise** API: `house_map`, `act` (does it, then reads it back: CHECKED / NOT
-CONFIRMED / UNREACHABLE), `audit`, `diagnose_device`, `fix_device`, `registry_edit` (rename, move, and for one entity: disable, enable, hide, show), `discovered` (devices Home Assistant
-found: lists every brand it found, also searches for kinds Sunrise has a helper for, and adds those that need only a yes, one or an approved list at a time), `routine` (automations: check, save, try, delete; op=follow for lights that follow people), `changes`, `undo`, `backup` (a local checkpoint), `update` (install a release HACS manages, then restart),
-`network_check`, `usage`, `list_skills`, `get_skill`, `skill_update`, `memory_list`, `memory_read`,
-`memory_write`, `memory_delete`, `behavior_log`, `behavior_revert`, `log_run`. Each declares honest
+Served as the **Sunrise** API, five tools an agent is always shown:
+
+| Tool | What it's for |
+|---|---|
+| `look` | read anything: the `house`, one `device` or `app` in full, `routines`, `problems`, `changes`, `usage`, `backups` and more. Changes nothing |
+| `act` | switch or set something now, then read it back: CHECKED / NOT CONFIRMED / UNREACHABLE |
+| `change` | change how the house is set up: routines, names, rooms, adding a device, a checkpoint, `undo`. Asked with only `do`, it says what that takes |
+| `guide` | read one of the guides above |
+| `notes` | the house's memory: read, write, history, put back |
+
+`look` about=`device` gives every part a device has, its value, the actions it accepts here with their choices and ranges
+(a TV's inputs, a lamp's effects, a thermostat's modes), its settings and diagnostic readings, what is switched off, and what
+isn't shared with the assistant. What it says is accepted is what `act` takes.
+
+Underneath, each of these is one call to the same handlers as before (`house_map`, `routine`, `registry_edit`, ...; the register is
+`general.py`), so who may do what, what needs a yes, the read-back and undo are the same. An agent that learned the older names
+can still call them; they aren't listed. Each declares honest
 read-only / destructive annotations. The API's prompt (the MCP prompt "Sunrise") carries the fixed
 rules, the skills index and the memory index.
 
@@ -207,10 +226,9 @@ what's exposed, and routines of their own:
 | **Read-only account**, or one Home Assistant doesn't know | see what's exposed, read the skills | switch anything (Home Assistant lets it control nothing), remember anything |
 | **Nobody signed in** (a voice speaker, Home Assistant's own unattended runs) | switch what's exposed, read, keep notes, suggest a routine | change the setup |
 
-In tool terms, a member may call `act`, `house_map`, `usage`, `list_skills`, `get_skill`, `memory_list`,
-`memory_read`, `memory_write`, `memory_delete`, `behavior_log`, `log_run` op=record, `house_rules` op=list, and
-`routine` for the ones they made. A guest may call `act`, `house_map`, `list_skills`, `get_skill` and `routine` for
-the ones they made. Every other tool needs an administrator. A member's `act` also goes through Home Assistant's own permission check on
+In tool terms, a member may use `act`, `guide`, `notes`, `look` at the house, a device, how it's used and the house rules, and
+`change` for the routines they made and to note a run. A guest may use `act`, `guide`, `look` at the house and a device, and `change` for
+the routines they made. Every other tool needs an administrator. A member's `act` also goes through Home Assistant's own permission check on
 their account, as Assist's calls do.
 
 **House rules.** Tell your agent what is only yours to do, the way you'd tell a person:
@@ -412,5 +430,5 @@ python3 scripts/sync_skills.py       # after editing skills/: copies into refere
 pytest                                # from this folder
 ```
 
-Run reports stay on your machine (`<config>/sunrise/runs.jsonl`; `log_run op=export`
+Run reports stay on your machine (`<config>/sunrise/runs.jsonl`; `log_run` op=export
 writes a copy with names and addresses removed for you to share by hand).

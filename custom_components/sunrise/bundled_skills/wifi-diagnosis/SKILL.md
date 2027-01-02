@@ -1,6 +1,6 @@
 ---
 name: wifi-diagnosis
-description: Finds out why Wi-Fi devices in this house keep dropping or won't come back, and fixes it in order, for someone who isn't technical - what is off on purpose, measure from the home network, find what the failing devices share, fix everything that can be fixed from the house, and only then the router - a switch-off-and-on they can do, a careful read with them signed in if they are at home in its app, or a short note for whoever looks after their Wi-Fi; one change at a time, verified the same way, then saved to memory. Use when several devices are unavailable, lights or speakers keep going offline, things drop after a router or Wi-Fi change, or someone asks "why does my Wi-Fi keep dropping these?".
+description: Part of fix: several devices keep dropping off the Wi-Fi, or went when the router changed.
 ---
 
 # Wi-Fi diagnosis
@@ -27,7 +27,7 @@ can do from its side. Bring a cause and one recommended action. Ask them only fo
 
 ## Memory
 
-Start: `memory_read` `house.md`, `owner.md`, `log.md` and any `playbooks/` file for this router or these device brands. Use them to skip what is already known, and re-check what could have changed. End: update all of them (phase 8).
+Start: `notes` op=read `house.md`, `owner.md`, `log.md` and any `playbooks/` file for this router or these device brands. Use them to skip what is already known, and re-check what could have changed. End: update all of them (phase 8).
 
 ## Phase 0: ground truth (ask once, up front)
 
@@ -42,11 +42,11 @@ Exit: a list of devices that should be online, and the test device (from `house.
 
 ## Phase 1: measure from the home network
 
-1. `network_check`: does the router answer, is the internet up, how many Wi-Fi devices are
+1. `look` about=network: does the router answer, is the internet up, how many Wi-Fi devices are
    unreachable, signal where devices report it. If the house's own link is bad, fix that first.
-2. `diagnose_device` with no target: each unreachable device gets a cause (moved to a new address,
+2. `look` about=problems with no target: each unreachable device gets a cause (moved to a new address,
    answering but not loaded, off the network, weak signal).
-3. Fix what software can fix now (`fix_device`), then diagnose again.
+3. Fix what software can fix now (`change` device.reconnect or device.address), then diagnose again.
 4. If you have a shell on the home network, measure loss per device: about 40 small requests each,
    a quarter second apart; record how many answered. This is the baseline you compare against later.
 5. Trust a direct answer from the device over Home Assistant's "unavailable", which lags.
@@ -106,7 +106,7 @@ Hold several until evidence rules them out. Say which evidence you have for the 
 | # | Action | When | Cost | Who |
 |---|---|---|---|---|
 | 1 | Switch on; power-cycle once (off 10 s, on, leave on); wait | always first | none | the person, one device or switch at a time |
-| 2 | Point Home Assistant at the device's new address | wrong address | none | you (`fix_device`) |
+| 2 | Point Home Assistant at the device's new address | wrong address | none | you (`change` device.reconnect or device.address) |
 | 3 | Restart the router (unplug, 30 s, plug in) | long uptime, or after a big change | internet out for minutes | the person |
 | 4 | Channel from a fresh scan (automatic, or the least crowded), narrow width | crowded band | every device drops briefly | path 2 with a yes to this one change, or the note |
 | 5 | Fixed addresses for smart devices | addresses keep moving | low | path 2 with a yes, or the note |
@@ -134,7 +134,7 @@ A power-cycle is one off and one on. Flicking a smart bulb several times can put
 - `log.md`: date, symptoms, evidence, each change and its result, the cause, proven or not, follow-ups.
 - `owner.md`: anything they told you about how they want this handled.
 
-Then `log_run`.
+Then `change` run.record.
 
 ## Hands off to / called from
 

@@ -6,13 +6,11 @@ description: "Explain one technical idea in plain words, for someone who has nev
 # Explain
 
 > **The operator's tool.** This copy is for whoever is installing or looking after a box, from Claude Code.
-> A household gets its explanations from the house's own `explain` skill, in the chat.
+> A household just asks in the chat, and the house's own agent answers in a sentence.
 
 A "for dummies" explainer for the ideas that come up while installing and
 running Sunrise. This copy runs on the Claude side, so it works during the
-install, before Sunrise's own skills are visible. Once Sunrise is connected,
-the box has its own `explain` skill that also keeps a glossary in the house's
-memory; the method is the same.
+install, before Sunrise's own guides are visible.
 
 ## Stance
 
@@ -59,7 +57,7 @@ Read the box record first if there is one
 (`~/.claude/connect-to-box/boxes/<box-slug>/box.md`), plus what this
 conversation already found. "The box" is the computer running Home Assistant,
 by the name the owner knows it by; "your router" is the router the record
-names. If Sunrise is already connected, its memory (`house.md`, `glossary.md`)
+names. If Sunrise is already connected, its memory (`house.md`)
 has this house's names and any earlier explanation: start from that.
 
 ## 4. Explain it, in this shape

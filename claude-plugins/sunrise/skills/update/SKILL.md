@@ -137,18 +137,18 @@ this file (runs inside the HA container, token on stdin).
    since the install, HACS was migrated into the Marketplace: Sunrise should
    still be listed there (step 2), and owner steps use Marketplace wording.
    The update itself is the same either way.
-6. **Skills the owner edited.** `list_skills` over MCP (or install Phase 4's
+6. **Skills the owner edited.** `guide` with no name over MCP (or install Phase 4's
    JSON-RPC curl with `tools/call`). Note every built-in with `user_edited`
    or `update_available`. **Also check git:** a built-in whose `SKILL.md` has
    a `user` or `agent` commit after its newest `product` commit, or an
    uncommitted change, was edited. Sunrise keeps a built-in whose file differs
    from the shipped text however it was changed, by hand included, but older
-   versions only kept ones changed through `skill_update`, so check both and
+   versions only kept ones changed through `change` guide.save, so check both and
    note any the two disagree on. A skill needs a
    decision only if this update changes its built-in text (step 4's files)
    or it already shows `update_available`. Skills the owner wrote themselves
    (`origin: user`) are never touched by an update.
-7. **Snapshot for later:** `memory_list` (names, sizes, when changed), the
+7. **Snapshot for later:** `notes` (names, sizes, when changed), the
    list of skills, and the baseline as in install's Phase 0b steps 3 and 4
    (open repairs, log error categories, backup agents). Write the baseline to
    the box record.
@@ -188,7 +188,7 @@ In plain words, in one message:
 
 Then: "Update both, just the box, just Claude Code, or not now?"
 
-**Showing the difference:** what they changed (`behavior_log file=<name>
+**Showing the difference:** what they changed (`notes op=history name=<name>
 diff=true`) and what the update changes (the built-in `SKILL.md` at the
 installed commit and at `main`, raw GitHub), each as a few plain sentences
 and then the changed lines. The choices:
@@ -196,7 +196,7 @@ and then the changed lines. The choices:
 - **Keep mine:** nothing to do. Afterwards it shows `update_available`.
 - **Take the new one:** Phase 4 step 1. Their version stays in the history.
 - **Both:** after the update, write one text with their change and the new
-  built-in, show it, and save it with `skill_update author=user`. It stays
+  built-in, show it, and save it with `change` guide.save with author=user. It stays
   theirs. A refusal means the text drops a safety rule: fix the text.
 
 Only the box: skip Phase 6. Only Claude Code: go to Phase 6.
@@ -215,10 +215,10 @@ disk with `ls -lt <config>/backups | head -3`. Record its name.
 
 1. **Skills the owner chose to replace.** Before the restart, put each back to
    its built-in text, so the restart updates it like any built-in:
-   `behavior_log file=<name>`, take the newest commit by `product`, then
-   `behavior_revert commit=<it> file=<name> author=user reason="owner chose the
-   new built-in"`. Read back: `list_skills` shows it `user_edited: false`.
-   Don't write the new text with `skill_update` instead: a skill saved that
+   `notes op=history name=<name>`, take the newest commit by `product`, then
+   `notes op=revert commit=<it> name=<name> author=user reason="owner chose the
+   new built-in"`. Read back: `guide` with no name shows it `user_edited: false`.
+   Don't write the new text with `change` guide.save instead: a skill saved that
    way stays marked as the owner's, and later updates would skip it.
 2. **Get the update.** One of:
    - **Token route.** Copy `ha_ws.py` in as install Phase 3 step 1 does.
@@ -263,10 +263,10 @@ disk with `ls -lt <config>/backups | head -3`. Record its name.
    built-ins the owner didn't edit, plus the ones they chose to replace.
    `references/` (the rubric and house basics) refresh in every skill folder,
    the owner's own included; that's expected. Anything else: stop.
-6. **Kept skills are still theirs.** `get_skill` each one the owner kept and
+6. **Kept skills are still theirs.** `guide` each one the owner kept and
    confirm their text is there. If one was swapped for the built-in anyway (a
    box updated to a version from before Sunrise kept hand edits), put it back:
-   `behavior_revert commit=<their newest edit commit> file=<name>
+   `notes op=revert commit=<their newest edit commit> name=<name>
    author=user reason="keep the owner's edit"`, then read it back.
 
 **Exit:** HACS (or the Marketplace) shows the new commit installed, the entry
@@ -286,16 +286,15 @@ Report pass or fail for each:
 - [ ] the checkpoint exists on the box
 - [ ] HACS/Marketplace shows the new commit installed
 - [ ] the entry is loaded, with the log clean
-- [ ] the tool list has Sunrise's tools (`house_map`, `act`, `routine`,
-      `changes`, `list_skills`, `memory_list`, …), plus any the notes added
-- [ ] `list_skills` has every skill in the repo's `skills/` at `main`,
-      including the new ones (for example `welcome` and `explain`), and each
-      new one is readable with `get_skill`
+- [ ] the tool list has Sunrise's tools (`look`, `act`, `change`,
+      `guide`, `notes`), plus any the notes added
+- [ ] `guide` with no name lists the seven guides, and every folder in the
+      repo's `skills/` at `main` is readable with `guide` by its name
 - [ ] edited skills are as the owner chose: kept ones `user_edited` (and
       `update_available` if the update changed them), replaced ones not
-- [ ] `memory_list` matches the Phase 1 snapshot
-- [ ] `house_map` answers (one harmless read)
-- [ ] `behavior_log` shows the `product` commit from Phase 4 step 5
+- [ ] `notes` matches the Phase 1 snapshot
+- [ ] `look` about=house answers (one harmless read)
+- [ ] `notes` op=history shows the `product` commit from Phase 4 step 5
 - [ ] only if the notes say device behavior changed: install Phase 5's `act`
       check on the test device from the box record (or memory), confirmed by
       a direct read of HA state and put back exactly
@@ -364,7 +363,7 @@ any unasked.
   (`https://github.com/quantumquadtrees8523/sunrise/archive/<commit>.tar.gz`)
   in through the container and restarting. `<config>/sunrise/` stays as it
   is; the old version puts its own built-ins back on start.
-- **One skill choice:** `behavior_revert` the commit; both versions are in
+- **One skill choice:** `notes` op=revert the commit; both versions are in
   the history.
 - **Plugins:** Claude Code has no downgrade. If the new plugin misbehaves,
   `claude plugin disable sunrise@<mkt>` and report it.

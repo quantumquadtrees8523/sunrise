@@ -1,6 +1,6 @@
 ---
 name: build-a-skill
-description: Builds a new skill for this house, from a request or from work just finished in this conversation, so the same kind of result comes out the same way every time - recover what happened, capture how the owner likes it done as checkable rules, keep the general method in the skill and this house's facts in memory, then gap check, read-only dry run, backup, live test with read-back and put-back, safety gate, save. Use when someone wants a new skill, says "make this repeatable" or "remember how we did this", or wants to teach the agent how to do something in their house.
+description: Turn something that worked into a guide of this house's own, so that it comes out the same way next time. Its part: match-my-style ("shorter answers", "talk like me").
 ---
 
 # Build a skill
@@ -9,15 +9,14 @@ Read `references/HOUSE-BASICS.md` first. Done means the rubric in `references/RU
 
 A skill is a short instruction file (`SKILL.md`) the agent follows. It lives in the person's own
 skills folder (`<config>/sunrise/skills/<name>/`), is one git commit per change and can be
-put back (`behavior_revert`). A good one gives the same shape of result every run, done the way this owner likes it.
+put back (`notes` op=revert). A good one gives the same shape of result every run, done the way this owner likes it.
 
 **Stance:** you are the implementation specialist. Make the calls and bring a finished draft.
 Ask only what the source can't answer, at most 4 questions, one at a time.
 
 ## 1. Recover the source
 
-- **From work just done:** re-read the whole conversation, not your summary of it. `log_run
-  op=calls` lists the tool calls this session made. Write down: the goal and what "done" looked
+- **From work just done:** re-read the whole conversation, not your summary of it. `look` about=calls lists the tool calls this session made. Write down: the goal and what "done" looked
   like when the owner accepted it; each step and what it found; dead ends; every correction,
   approval and "don't do that" from the owner; your own mistakes with the corrected fact.
 - **From a request:** ask what should happen, when, in which rooms, and what "done right" looks like.
@@ -64,7 +63,7 @@ exact wording for steps only a person can do; the report's shape. Point to the r
 
 ## 6. Gap check
 
-`house_map` and `list_skills`. Does a skill already do this? Are the things it needs there and
+`look` about=house and `guide`. Does a skill already do this? Are the things it needs there and
 reachable (not unavailable)? Say any gap plainly and stop or adjust.
 
 ## 7. Dry run, read-only
@@ -77,7 +76,7 @@ approves the draft before the live test.
 1. Choose the test device: the one named in `house.md`; otherwise ask once for something harmless
    they can see, and save the answer to `house.md`. Never a lock, garage door, alarm or heating.
    If nothing can be switched, test read-only and say the live test was skipped.
-2. `backup` (op=create) and confirm it is listed.
+2. `change` backup.create and confirm it is listed.
 3. Run the steps for real with `act`; every step must come back `CHECKED`.
 4. Put things back the way they were (the states you read before) and check those too.
 
@@ -96,13 +95,13 @@ Check the draft against three cases: this house with memory empty (does the meth
 the result and avoid the known mistakes?), a different house (does any step assume this one?), and
 two similar requests (same checks and same report both times?). Fix what fails.
 
-Then `skill_update` with the text and `reason: "new skill: ..."`, and read it back with
-`get_skill`. Save this house's facts with `memory_write`. Tell the owner in a few lines: what the
+Then `change` guide.save with the text and `reason: "new skill: ..."`, and read it back with
+`guide`. Save this house's facts with `notes` op=write. Tell the owner in a few lines: what the
 skill does, what went to memory, which mistakes became guards, and what is still unproven.
 
 ## Hands off to / called from
 
-A skill that is really a "do X when Y": `routines`. A live test that went wrong: `undo`.
+A skill that is really a "do X when Y": `routines`. A live test that went wrong: `change` undo.
 Called from `improve-home`.
 
 ## Share (optional)

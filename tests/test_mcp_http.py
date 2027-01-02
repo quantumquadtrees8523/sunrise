@@ -35,13 +35,14 @@ async def test_mcp_server_lists_and_calls_our_tools(hass: HomeAssistant, hass_cl
     init = await rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})
     assert init["serverInfo"]["name"] == "home-assistant"
     tools = {t["name"]: t for t in (await rpc("tools/list"))["tools"]}
-    assert "house_map" in tools and tools["house_map"]["annotations"]["readOnlyHint"] is True
+    assert {"look", "act", "change", "guide", "notes"} <= set(tools) and "house_map" not in tools
+    assert tools["look"]["annotations"]["readOnlyHint"] is True
     assert tools["act"]["annotations"]["destructiveHint"] is True
     prompts = (await rpc("prompts/list"))["prompts"]
     assert prompts[0]["name"] == "Sunrise"
     text = (await rpc("prompts/get", {"name": "Sunrise"}))["messages"][0]["content"]["text"]
     assert "never change router settings" in text
-    res = await rpc("tools/call", {"name": "audit", "arguments": {}})
+    res = await rpc("tools/call", {"name": "look", "arguments": {"about": "audit"}})
     data = json.loads(res["content"][0]["text"])
     assert not res["isError"] and data["counts"]["entities"] >= 166
 
@@ -50,6 +51,6 @@ async def test_mcp_server_lists_and_calls_our_tools(hass: HomeAssistant, hass_cl
 
     ha = MCP(str(client.make_url("/")), hass_access_token)
     listed = await hass.async_add_executor_job(ha.tools)
-    assert {t["name"] for t in listed} >= {"backup", "log_run", "behavior_revert"}
-    skills = await hass.async_add_executor_job(ha.call, "list_skills", {})
+    assert {t["name"] for t in listed} >= {"look", "change", "notes"}
+    skills = await hass.async_add_executor_job(ha.call, "list_skills", {})  # a name learned before still answers
     assert any(x["name"] == "build-a-skill" for x in skills["skills"])

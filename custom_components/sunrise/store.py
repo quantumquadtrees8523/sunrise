@@ -362,8 +362,9 @@ class Store:
 
     def install_shipped(self, shipped: Path, version: str) -> dict[str, list[str]]:
         """Copy the integration's built-in skills in, as one commit. New ones are added; untouched
-        ones follow the product; a copy the user edited is kept and only flagged `update_available`."""
-        done: dict[str, list[str]] = {"added": [], "updated": [], "kept_user_copy": []}
+        ones follow the product; a copy the user edited is kept and only flagged `update_available`. A built-in
+        the product no longer ships goes too (the history keeps it), unless the person changed it: then it's theirs."""
+        done: dict[str, list[str]] = {"added": [], "updated": [], "kept_user_copy": [], "retired": []}
         refs = shipped / "_shared"
         with self._lock:
             git = self._repo()
@@ -388,6 +389,18 @@ class Store:
                 else:
                     self.write(name, text, author="product", reason="updated", commit=False)
                     done["updated"].append(name)
+            shipped_now = {src.parent.name for src in shipped.glob("*/SKILL.md")}
+            meta = self.meta()
+            for name in [n for n, m in meta.items() if shipped_now and m.get("origin") == "product" and n not in shipped_now]:
+                current = self.read(name)
+                if current is not None and self._edited(meta[name], current):
+                    meta[name] = {"origin": "user", "sha": sha(current)}
+                    done["kept_user_copy"].append(name)
+                else:
+                    shutil.rmtree(self.skill_path(name).parent, ignore_errors=True)
+                    del meta[name]
+                    done["retired"].append(name)
+            _write_json(self.meta_path, meta)
             for folder in self.skills_dir.glob("*/") if self.skills_dir.is_dir() else []:
                 (folder / "references").mkdir(exist_ok=True)
                 for ref in REFERENCES:

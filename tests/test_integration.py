@@ -17,7 +17,7 @@ from .conftest import call, setup_integration
 EXPECTED_TOOLS = {"house_map", "act", "audit", "diagnose_device", "fix_device", "registry_edit", "undo", "changes", "routine", "discovered",
                   "backup", "update", "network_check", "usage", "list_skills", "get_skill", "skill_update", "log_run", "memory_list",
                   "memory_read", "memory_write", "memory_delete", "behavior_log", "behavior_revert",
-                  "house_rules"}
+                  "house_rules", "describe"}
 
 
 async def test_config_flow_one_click_and_single_instance(hass: HomeAssistant) -> None:
@@ -40,7 +40,8 @@ async def test_registers_llm_api_and_unregisters_on_unload(hass: HomeAssistant) 
 
 async def test_tools_listed_with_schemas_and_annotations(hass: HomeAssistant) -> None:
     await setup_integration(hass)
-    ctx = llm.LLMContext(platform="mcp_server", context=None, language="en", assistant="conversation", device_id=None)
+    # Console's chat gets every tool as it is, and puts the general ones over them itself. Everyone else gets five.
+    ctx = llm.LLMContext(platform="console", context=None, language="en", assistant="conversation", device_id=None)
     api = await llm.async_get_api(hass, LLM_API_ID, ctx)
     ours = [t for t in api.tools if t.integration == DOMAIN]
     assert {t.name for t in ours} == EXPECTED_TOOLS
@@ -67,8 +68,9 @@ async def test_prompt_has_rules_and_skill_index(hass: HomeAssistant) -> None:
     await setup_integration(hass)
     ctx = llm.LLMContext(platform="mcp_server", context=None, language="en", assistant="conversation", device_id=None)
     api = await llm.async_get_api(hass, LLM_API_ID, ctx)
-    for words in ("never change router settings", "read back", "build-a-skill", "offer welcome first"):
+    for words in ("never change router settings", "read back", "- teach:", "- set-up:", "Guides (guide name=...)"):
         assert words in api.api_prompt
+    assert "- undo:" not in api.api_prompt  # a part of fix, named there
 
 
 async def test_the_rules_say_who_the_person_is_and_send_nobody_to_a_settings_page(hass: HomeAssistant) -> None:
@@ -91,7 +93,7 @@ async def test_built_in_skills_installed_outside_custom_components(hass: HomeAss
     await setup_integration(hass)
     res = await call(hass, "list_skills")
     names = {s["name"] for s in res.data["skills"]}
-    assert names == {"add-a-device", "build-a-skill", "custom-cards", "device-diagnosis", "explain", "improve-home", "learn-the-house", "match-my-style", "music-assistant", "routines", "self-knowledge", "undo", "welcome", "wifi-diagnosis"}
+    assert names == {"build-a-skill", "custom-cards", "device-diagnosis", "improve-home", "music-assistant", "routines", "welcome"}
     folder = hass.config.path("sunrise", "skills", "build-a-skill")
     assert "custom_components" not in folder
     got = await call(hass, "get_skill", {"name": "build-a-skill", "include_references": True})
