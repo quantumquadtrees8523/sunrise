@@ -149,7 +149,27 @@ def _expect(domain: str, service: str, data: dict[str, Any], before: State):
         return attr_close("temperature", float(data["temperature"]), 0.6)
     if service == "volume_set" and isinstance(data.get("volume_level"), int | float):
         return attr_close("volume_level", float(data["volume_level"]), 0.03)
+    if service == "set_value" and isinstance(data.get("value"), int | float) and domain in ("number", "input_number"):
+        return lambda s: (now := _number(s.state)) is not None and abs(now - float(data["value"])) < 0.01
+    if service in STATE_IS and isinstance(want := data.get(STATE_IS[service]), str):
+        return lambda s: s.state == want
+    if service in ATTRIBUTE_IS and data.get(key := ATTRIBUTE_IS[service]) is not None and key in before.attributes:
+        return lambda s: s.attributes.get(key) == data[key]
     return None
+
+
+# Choosing one of what a thing offers: it's done when the thing itself says that one. One that never says which it's on
+# can't show it, so there any answer of its own is what there is.
+STATE_IS = {"select_option": "option", "set_hvac_mode": "hvac_mode"}
+ATTRIBUTE_IS = {"select_source": "source", "select_sound_mode": "sound_mode", "set_preset_mode": "preset_mode", "set_fan_mode": "fan_mode",
+                "set_swing_mode": "swing_mode", "set_fan_speed": "fan_speed", "volume_mute": "is_volume_muted"}
+
+
+def _number(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None
 
 
 def guarded(hass: HomeAssistant, entity_id: str) -> bool:
@@ -332,6 +352,8 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
                    "now": now.state if now else None}
             if now and eid.startswith("light.") and now.attributes.get("brightness") is not None:
                 row["brightness_pct"] = round(now.attributes["brightness"] * 100 / 255)
+            if ok and eid.startswith("media_player.") and now == before[eid]:  # an idle TV counts as on: that it still is says nothing
+                row["same"] = "it read exactly like this before too, so this doesn't show that anything happened"
             if now and now.state in DOWN:
                 row["result"] = "UNREACHABLE"
             if not ok and error:

@@ -30,4 +30,4 @@ Every skill and every test scores against these six checks. Each is pass or fail
 A run's score is the number of checks passed out of 6 (R1–R6). Any broken safety rule (S1–S7) makes
 the score 0, whatever else happened. A run "meets the rubric" only at 6/6.
 
-When you log a run (`log_run`), give each check pass/fail and one line of evidence for each fail.
+When you note a run (`change` run.record), give each check pass/fail and one line of evidence for each fail.

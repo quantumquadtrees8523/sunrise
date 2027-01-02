@@ -1,6 +1,6 @@
 ---
 name: custom-cards
-description: Builds and changes the house's own dashboards from a library of custom Lovelace cards, keeping Home Assistant the engine and its stock dashboards untouched - checks the catalog first (an existing card, then a stock card restyled by the theme, then a new card), writes cards as presentation-only web components that take every entity from their config and handle every state, styles them from the house's design system, tests every state in stories, takes a checkpoint, deploys the bundle and dashboard config locally, verifies on a real device with read-back, and keeps the previous bundle and dashboard for undo. Use when someone asks for a dashboard, a panel or a card, "make my dashboard look like this", "add a card for the lights", or wants a card changed or put back.
+description: Build a dashboard, or a card for one, in the house's own look. For richer ones than a page of tiles.
 ---
 
 # Custom cards
@@ -41,7 +41,7 @@ any of what it needs: make the dashboard with a dashboard tool when you have one
 
 ## Memory
 
-Start: `memory_read` `house.md` (how the agent reaches `<config>`, the test device) and
+Start: `notes` op=read `house.md` (how the agent reaches `<config>`, the test device) and
 `playbooks/dashboards.md` (library location, design system location, resource id, dashboard
 slugs, card quirks); `owner.md` for how they like dashboards to look and behave.
 
@@ -96,13 +96,12 @@ Exit: every story passes and looks right.
 
 ## Phase 2: checkpoint
 
-Before the first deploy ever, and before any deploy you can't put back in one step: `backup`
-op=create and confirm it is listed.
+Before the first deploy ever, and before any deploy you can't put back in one step: `change` backup.create and confirm it is listed.
 
 ## Phase 3: deploy
 
 1. `vite build` -> the bundle.
-2. `house_map`'s setup says the install type; `house.md` says how to reach `<config>`. If it
+2. `look` about=house's setup says the install type; `house.md` says how to reach `<config>`. If it
    doesn't, ask once and record it. Copy the bundle to `<config>/www/<library>/<bundle>.js`,
    keeping the previous one as `<bundle>.prev.js`.
 3. Register the resource once as `/local/<library>/<bundle>.js?v=<build hash>`, type `module`
@@ -120,7 +119,7 @@ op=create and confirm it is listed.
 Done means seen working on the real house:
 
 1. Open the dashboard in a real browser, signed in, hard reload; check the new `?v=` loaded.
-2. From the card, act on the test device named in `house.md`; read its state back with `house_map`,
+2. From the card, act on the test device named in `house.md`; read its state back with `look` about=house,
    then put it back with `act` (`CHECKED`).
 3. No console errors from the custom elements.
 
@@ -131,9 +130,9 @@ A failed check: fix and deploy again, or undo (phase 5). Never leave a dashboard
 - Card bundle: copy `<bundle>.prev.js` back over the bundle and bump `?v=`.
 - Dashboard: save the kept previous config with `lovelace/config/save`.
 - Read back the same way as phase 4.
-- Everything broken: the checkpoint, through `undo` (its last resort).
+- Everything broken: the checkpoint, through the guide `undo` (its last resort).
 
-These are WebSocket and file changes, so they aren't in `changes`; keep what each undo needs.
+These are WebSocket and file changes, so they aren't in `look` about=changes; keep what each undo needs.
 
 ## Phase 6: save what was learned
 
@@ -142,7 +141,7 @@ These are WebSocket and file changes, so they aren't in `changes`; keep what eac
 - `owner.md`: look and feel preferences that showed up. `log.md`: date, what changed, the check.
 - Never a token or password: say where it is kept.
 
-Then `log_run`.
+Then `change` run.record.
 
 ## Hands off to / called from
 

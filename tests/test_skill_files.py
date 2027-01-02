@@ -11,15 +11,22 @@ from pathlib import Path
 
 import pytest
 
+from custom_components.sunrise.general import GUIDES, OPS, PARTS, General
 from custom_components.sunrise.store import frontmatter, validate_skill
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = sorted(p for p in (ROOT / "skills").glob("*/SKILL.md"))
-V0 = {"add-a-device", "build-a-skill", "custom-cards", "device-diagnosis", "explain", "improve-home", "learn-the-house", "match-my-style", "music-assistant", "routines", "self-knowledge", "undo", "welcome", "wifi-diagnosis"}
+# Seven guides an agent is shown, and the parts they send it to.
+V0 = {*GUIDES.values(), *PARTS}
 
 
-def test_the_v0_skills_are_all_here() -> None:
+def test_seven_guides_and_their_parts_are_all_here() -> None:
     assert {p.parent.name for p in SKILLS} == V0
+    assert len(GUIDES) == 7 and not set(GUIDES.values()) & set(PARTS)
+    for part, guide in PARTS.items():  # a part is never listed, so its guide has to say it's there, in the line an agent sees
+        text = (ROOT / "skills" / guide / "SKILL.md").read_text(encoding="utf-8")
+        assert part in frontmatter(text)["description"], part
+    assert all(len(frontmatter(p.read_text(encoding="utf-8"))["description"]) <= 300 for p in SKILLS)
 
 
 @pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
@@ -45,7 +52,7 @@ def test_skills_are_general_and_use_memory_for_the_specifics() -> None:
     """A shipped skill holds the method; one house's brands, models and addresses belong in memory."""
     for path in SKILLS:
         text = path.read_text(encoding="utf-8")
-        assert "memory_" in text or "house.md" in text, path.parent.name
+        assert "`notes`" in text or "house.md" in text, path.parent.name
         assert not re.search(r"\b(WiZ|Verizon|Fios|CR1000|Spectrum|Govee|\d+\.\d+\.\d+\.\d+)\b", text), path.parent.name
 
 
@@ -130,7 +137,7 @@ def test_every_handoff_names_a_skill_that_exists_and_every_skill_says_its_handof
         assert "## Hands off to / called from" in text, path.parent.name
         named = set(re.findall(r"`([a-z]+(?:-[a-z]+)+)`", text))
         assert named <= V0, (path.parent.name, named - V0)
-    assert set(re.findall(r"\b([a-z]+(?:-[a-z]+){1,2})\b(?= then| first)", RULES)) <= V0
+    assert set(re.findall(r"\b([a-z]+(?:-[a-z]+){1,2})\b(?= then| first)", RULES)) <= V0 | set(GUIDES)
 
 
 def test_house_basics_is_not_a_skill() -> None:
@@ -151,7 +158,8 @@ def test_every_tool_a_skill_names_exists() -> None:
     plugin text names a tool that was removed."""
     from custom_components.sunrise.api import SPECS
 
-    tools = {s.name for s in SPECS}
+    tools = {"look", "act", "change", "guide", "notes"}
+    old = {s.name for s in SPECS} - {"act", "routine", "undo", "update", "backup", "changes", "audit", "usage"}  # words of their own
     basics = (ROOT / "skills" / "_shared" / "HOUSE-BASICS.md").read_text(encoding="utf-8")
     listed = basics.split("Their names are", 1)[1].split("When several", 1)[0]
     assert set(re.findall(r"`([a-z_]+)`", listed)) == tools
@@ -161,11 +169,24 @@ def test_every_tool_a_skill_names_exists() -> None:
         text = path.read_text(encoding="utf-8")
         assert not {g for g in gone if g in text}, path
         assert "`suggestions`" not in text, path
+        if "skills" in path.parts and "claude-plugins" not in path.parts:  # an MCP client isn't given these names
+            assert not {t for t in old if f"`{t}`" in text or f"`{t} " in text}, path
+
+
+def test_everything_a_guide_looks_at_or_changes_is_there() -> None:
+    have = {op.tool for op in OPS}
+    looks, changes = General().names("look", have), General().names("change", have)
+    for path in [*SKILLS, ROOT / "skills" / "_shared" / "HOUSE-BASICS.md"]:
+        text = path.read_text(encoding="utf-8")
+        for about in re.findall(r"`look`\s+about=([a-z_]+)", text):
+            assert about in looks, (path.parent.name, about)
+        for do in re.findall(r"`change`\s+([a-z_]+\.[a-z_]+|undo|follow)\b", text):
+            assert do in changes, (path.parent.name, do)
 
 
 # The skills that walk a person through something. Each is written for someone who isn't technical.
 FOR_THE_PERSON = ("welcome", "add-a-device", "learn-the-house", "improve-home", "music-assistant", "device-diagnosis",
-                  "wifi-diagnosis", "self-knowledge")
+                  "wifi-diagnosis")
 # A path into Home Assistant's settings ("Settings → Devices & services", "Settings, System, Backups").
 SETTINGS_PATH = re.compile(r"Settings\s*(?:→|->|>|,)\s*[A-Z]")
 # Where one is still written, because leaving it out would be untrue: restoring a checkpoint has no other way,
@@ -227,7 +248,7 @@ def test_a_layers_tool_is_named_as_the_layers_and_with_what_to_do_without_it() -
 
 def test_add_a_device_shows_the_setup_screen_instead_of_naming_a_page() -> None:
     text = _skill("add-a-device")
-    for words in ("`connect`", "`discovered` op=accept", "With no such tool", "never ask for one in the chat", "op=hide"):
+    for words in ("`connect`", "`change` device.add", "With no such tool", "never ask for one in the chat", "thing.hide"):
         assert words in text, words
 
 
@@ -262,6 +283,6 @@ def test_welcome_is_one_person_at_a_time_and_can_be_taken_over() -> None:
 
 
 def test_diagnosis_switches_a_disabled_thing_back_on_itself() -> None:
-    assert "`registry_edit` op=enable" in _skill("device-diagnosis")
+    assert "`change` thing.enable" in _skill("device-diagnosis")
     wifi = _skill("wifi-diagnosis")
     assert "the router, only if it comes to that" in wifi and "never assume" in wifi and "A short note" not in wifi.split("## Phase 3", 1)[0]

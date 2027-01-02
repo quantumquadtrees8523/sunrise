@@ -1,6 +1,6 @@
 ---
 name: improve-home
-description: Makes the house more connected - links what the house already knows (who is home, the time and sun, the internet, a phone's battery, what is playing) to what it can do on another device (lights, speakers, notices to a phone, a dashboard), walking a catalogue of moments in the day, adding what people in the community have built with the same kinds of devices, and planning purchases to a budget when the owner wants the house to do more. Leads with one finished idea built from this house's real devices and asks one yes, builds it with a backup and a live test, offers the next link in the chain, and remembers what was accepted or declined. Use when someone asks "how can my home be smarter?", "what cool things can you do?", "what should I automate?", "what have other people built?", "what should I buy next?" or "I have $200, what would make the biggest difference?".
+description: One good idea for this house, built from what it already has, and a shopping plan to a budget when they ask for one.
 ---
 
 # Make the house more connected
@@ -19,7 +19,7 @@ then come back with one finished idea in their words and one question a yes answ
 
 ## Hard rules
 
-- Every idea uses this house's real devices and people by the names they use, and cites evidence (a habit from `usage`, a signal nothing reads, a routine they kept on). No evidence, no idea.
+- Every idea uses this house's real devices and people by the names they use, and cites evidence (a habit from `look` about=usage, a signal nothing reads, a routine they kept on). No evidence, no idea.
 - Lead with **one** idea, fully worked out; at most two more, one line each; **one** yes/no question. Never end with "which would you like?" or a menu.
 - Never pitch what `suggestions.md` holds, whatever the answer was, or what `owner.md` rules out.
 - Tidy-ups and repairs are not ideas. Raise one only as a step inside the idea it blocks.
@@ -32,14 +32,14 @@ then come back with one finished idea in their words and one question a yes answ
 - Nothing safety-related (locks, alarms, garage doors, heat, water, anything that leaves the house
   unlocked or unattended) is automated without an explicit yes to that exact behaviour.
 - Quiet hours: no sound and nothing changing by itself then unless they asked for it.
-- Building anything: `backup` first, dry run, live test with read-back, and it must be undoable.
+- Building anything: `change` backup.create first, dry run, live test with read-back, and it must be undoable.
 
 ## Phase 1: what is known, and two lists
 
-`memory_read` `owner.md`, `house.md`, `suggestions.md`, `log.md` and the `playbooks/` that bear on
+`notes` op=read `owner.md`, `house.md`, `suggestions.md`, `log.md` and the `playbooks/` that bear on
 it: the people and their devices, quiet hours, who gets which notices, named looks ("night mode"),
-what they asked for and haven't got, a budget, every idea already pitched. Then from `house_map`,
-`usage` (14 days, 30 if quiet) and the routines that are on, list:
+what they asked for and haven't got, a budget, every idea already pitched. Then from `look` about=house,
+`look` about=usage (14 days, 30 if quiet) and the routines that are on, list:
 
 - **Signals (what it can know):** people and phones (home/away, battery); time (sunrise, sunset,
   weekday, quiet hours); weather, calendar; the house itself (internet, last good backup, updates,
@@ -87,7 +87,7 @@ blueprint exchange and owner forums over shops and listicles. The question goes 
 
 Drop what `owner.md` rules out and every recipe whose signal and response match a line in
 `suggestions.md`, even in other words or as part of a bigger idea; "pending" counts. Rank: ready, then one step away, then
-needs a purchase; an idea that extends something they use (a named look, a routine they kept on, a `usage` habit) first; a
+needs a purchase; an idea that extends something they use (a named look, a routine they kept on, a `look` about=usage habit) first; a
 moment with no connection yet before one that has some; crossing devices before staying on one. Pitch the top one like this:
 
 > **First I'd build this: when your phone gets home after dark, the living room comes on in your
@@ -101,7 +101,7 @@ owner step first. Plain words, no ids. All the best ideas need buying: ask wheth
 
 ## Phase 5: build it
 
-1. `backup`, and confirm it is listed.
+1. `change` backup.create, and confirm it is listed.
 2. "Do X when Y": run `routines`. Music: `music-assistant`. A dashboard: `custom-cards`. A repeatable job for the agent: `build-a-skill`.
    A step only the person can do (a sign-in) comes to them as a screen in the chat, by the skill that needs it.
 3. Prove it live where safe: send the real notice, run the light change and put it back, play at low
@@ -116,7 +116,7 @@ read-back, and a notice you couldn't read back was not sent. Then say what now w
 
 ## Phase 5b: leave the next ideas as suggestions
 
-After the first idea is built or declined, save the next **two or three** strong, **ready** ideas with `routine` op=suggest: real routines, switched off and labelled Suggested, that wait in the house's chat (and reach the owner's phone where the house has Console) until someone taps one to try it; nothing runs by itself. Each **brings at least two things together** (a signal and a response on another device, or several devices at once): the tool refuses one lamp on a clock, so pick a better idea rather than working around it. Each `description` is one plain line: why here, and where it came from ("You switched both on by hand most evenings. Other households with these lights do the same."). Never one declined today or already in `suggestions.md`, never safety-related or audible, at most 3; if the tool says there's no room, stop. Then one sentence ("I've left two more ideas in the chat as suggestions: tap one to try it once") and don't pitch them again now. No ready idea beyond the first: save none.
+After the first idea is built or declined, save the next **two or three** strong, **ready** ideas with `change` routine.suggest: real routines, switched off and labelled Suggested, that wait in the house's chat (and reach the owner's phone where the house has Console) until someone taps one to try it; nothing runs by itself. Each **brings at least two things together** (a signal and a response on another device, or several devices at once): the tool refuses one lamp on a clock, so pick a better idea rather than working around it. Each `description` is one plain line: why here, and where it came from ("You switched both on by hand most evenings. Other households with these lights do the same."). Never one declined today or already in `suggestions.md`, never safety-related or audible, at most 3; if the tool says there's no room, stop. Then one sentence ("I've left two more ideas in the chat as suggestions: tap one to try it once") and don't pitch them again now. No ready idea beyond the first: save none.
 
 ## Phase 6: a budget and what to buy
 
@@ -131,7 +131,7 @@ When the owner asks what to buy, names a sum, or said yes to planning one:
    here (the connection types the house already uses; say if it needs a hub, and count the hub);
    that it works without the cloud; a price range, dated. All of it from searches made now (at most 4), not from memory. Name one
    or two example products only now that they have asked to shop; the right kind matters more than the brand.
-   Answer fit questions (which hub, will it plug into the box) from `house_map` setup and `house.md`, not the owner:
+   Answer fit questions (which hub, will it plug into the box) from `look` about=house setup and `house.md`, not the owner:
    no radio listed there means none; plan for that and add "skip this if you already have one".
 5. **The plan:** a short table (item, unlocks, about how much), the total, and what *not* to buy
    (what the house already covers). If nothing is worth buying, say so. Never buy, never ask for
@@ -146,13 +146,13 @@ When the owner asks what to buy, names a sum, or said yes to planning one:
   one step away or waiting on a purchase, and what they wait on.
 - `log.md`: date, what was pitched, what was built, test results, the shopping plan if one was made.
 
-Then `log_run`.
+Then `change` run.record.
 
 ## Hands off to / called from
 
 Build a routine: `routines`; music: `music-assistant`; a dashboard: `custom-cards`; a repeatable job:
 `build-a-skill`. A device that won't answer: `device-diagnosis`. After a purchase: `add-a-device`.
-A term they don't know: `explain`. Called from `learn-the-house` and `welcome`.
+Called from `learn-the-house` and `welcome`.
 
 ## Report
 

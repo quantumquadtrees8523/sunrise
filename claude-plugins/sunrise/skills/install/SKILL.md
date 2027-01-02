@@ -65,7 +65,7 @@ pick up at the same step.
 - **Install log** (one dated entry per run: checklist, versions, owner steps,
   snags) goes in `~/.claude/connect-to-box/boxes/<box-slug>/sunrise-install-log.md`.
 - **On the box**, once Sunrise is connected: write `box.md` and `house.md`
-  with `memory_write` so Sunrise itself knows.
+  with `notes` op=write so Sunrise itself knows.
 
 Secret *names* only, never values, in any of them.
 
@@ -133,7 +133,7 @@ there, and this phase takes one command.
   ask once: "Which one can I switch off and on to test? Pick something
   harmless that you can see." Suggest one that is on and one that is off.
 - Never a lock, garage door, alarm, heater or anything safety-related.
-- If nothing is switchable, verify read-only (`house_map` matches HA's states)
+- If nothing is switchable, verify read-only (`look` about=house matches HA's states)
   and say you skipped the live test.
 - Record its **exact** prior state (state, brightness, colour temp/mode) in
   the box record.
@@ -354,13 +354,12 @@ Report pass or fail for each:
       with its contents checked)
 - [ ] HACS/Marketplace shows Sunrise installed at the expected version
 - [ ] the Sunrise config entry is loaded, with the log clean
-- [ ] the MCP tool list includes Sunrise's tools (`house_map`, `act`,
-      `routine`, `changes`, `list_skills`, `memory_list`, …)
-- [ ] `list_skills` returns every skill in the repo's `skills/` folder
-      (compare with the README's table), and each is readable with
-      `get_skill`. In zsh, loop over a literal list; `$VAR` doesn't word-split.
-- [ ] `memory_list` answers, and `sensor.sunrise_memory` exists in HA
-- [ ] `behavior_log` lists the built-in skills' first commit, and the git log
+- [ ] the MCP tool list includes Sunrise's tools (`look`, `act`,
+      `change`, `guide`, `notes`)
+- [ ] `guide` with no name lists the seven guides in the README's table, and every
+      folder in the repo's `skills/` is readable with `guide` by its name. In zsh, loop over a literal list; `$VAR` doesn't word-split.
+- [ ] `notes` answers, and `sensor.sunrise_memory` exists in HA
+- [ ] `notes` op=history lists the built-in skills' first commit, and the git log
       on the box matches. The repo is root-owned, so read it through the
       container: `docker exec <ha> git -C /config/sunrise log --oneline`, or
       on the host `git -c safe.directory=<config>/sunrise -C <config>/sunrise
@@ -406,7 +405,7 @@ the container).
 ## After a pass
 
 Say it worked in one line, then ask once: "Set up your home now?" (default:
-yes). Yes: go straight into Sunrise's `welcome` (`get_skill` name=welcome over
+yes). Yes: go straight into Sunrise's `welcome` (`guide` name=welcome over
 the new MCP connection) and follow it from its phase 1, which picks up
 wherever memory says onboarding got to. No: "Say **get started** any
 time and I'll walk you through it." That is the only question here; don't ask

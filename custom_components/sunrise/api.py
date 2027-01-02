@@ -1,8 +1,11 @@
 """The agent-facing interface: one LLM API ("Sunrise") whose tools Home Assistant's MCP
 Server serves at /api/mcp/sunrise, and whose prompt (the MCP prompt of the same name) is the
-pack's rules plus its skills index.
+pack's rules plus its index of guides.
 
-Each tool is a small spec (name, title, description, parameters, honest annotations, handler).
+An agent is given five general tools (general.py): look, act, change, guide and notes. Under them is one small spec
+per ability (name, title, description, parameters, honest annotations, handler), where who may use it, its checks and
+its undo are. Those keep answering to their own names for agents and plugins that learned them, and aren't listed.
+Console's own chat is given the specs themselves, and puts general tools of its own in front of them and of its own.
 """
 
 from __future__ import annotations
@@ -24,7 +27,9 @@ from homeassistant.helpers import llm
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 
 from . import access as A
+from . import describe as W
 from . import diagnose as D
+from . import general as G
 from . import house as H
 from .const import (CONF_FOLLOW, CONF_FOLLOW_ROOMS, CONF_READ_UNEXPOSED, DOMAIN, LLM_API_ID, LLM_API_NAME, READ_UNEXPOSED_DEFAULT,
                     VAULT_INTEGRATION, VAULT_SINCE)
@@ -98,6 +103,10 @@ def _job(hass: HomeAssistant, fn, *args, **kw):
 
 
 # --- handlers -----------------------------------------------------------------------------------
+
+async def _describe(hass, rt, a, ctx):
+    return await W.run(hass, a, allowed=partial(A.exposed, hass, ctx.assistant), guarded=H.guarded)
+
 
 async def _house_map(hass, rt, a, ctx):
     out = await H.house_map(hass, a.get("room"), bool(a.get("everything")))
@@ -214,8 +223,13 @@ async def _usage(hass, rt, a, ctx):
     return out
 
 
+def _listed(skills):
+    """The guides an agent is shown: a part of one is named in it, unless the person has made that part their own."""
+    return [s for s in skills if s["name"] not in G.PARTS or s["user_edited"] or s["origin"] == "user"]
+
+
 async def _list_skills(hass, rt, a, ctx):
-    return {"skills": await _job(hass, rt.store.list),
+    return {"skills": _listed(await _job(hass, rt.store.list)),
             "note": "get_skill reads one. Built-ins the person edited are theirs (user_edited); update_available means a newer shipped text exists."}
 
 
@@ -390,11 +404,18 @@ SPECS: list[Spec] = [
          "Without a room it also gives `setup`: how Home Assistant is installed, its version and how the house is reached. "
          "Use it to find the real thing before acting.", {_o("room", "only this room"): str,
                                                           _o("everything", "include hidden, config and diagnostic things"): bool}, READ, _house_map, who=A.VIEWER),
-    Spec("act", "Do something and check it", "Perform one Home Assistant action (e.g. light.turn_on) on things, then read each back: "
+    Spec("describe", "One device or app in full", "Everything one device or app has: each thing's value now, what it accepts (a TV's inputs, a "
+         "thermostat's modes, how far a number goes), its settings and diagnostic readings, what's hidden, switched off, out of reach or not shared "
+         "with voice assistants. `actions` says what each action in a thing's `can` takes (? = can be left out); use them with act. "
+         "name is what people call the device (\"the TV\", \"bedroom lamp\"); app is an integration (\"Spotify\"). With nothing: every app connected here.",
+         {_o("name", "the device, as the person says it, or an entity id"): str, _o("room", "its room, when two share a name"): str,
+          _o("app", "an app or integration, by name"): str, _o("device", "with app: only this device of it"): str, _o("everything", "also what can't be reached, part by part"): bool}, READ, _describe, who=A.VIEWER),
+    Spec("act", "Do something and check it", "Perform one Home Assistant action (e.g. light.turn_on, media_player.select_source, select.select_option) on things, then read each back: "
          "CHECKED (it shows the change), NOT CONFIRMED (it didn't show in ~6 s), UNREACHABLE (unavailable: not tried, don't retry) or "
          "ADMIN ONLY (a house rule: pass on what `why` says, and stop). "
-         "Locks, alarms and garage doors need confirmed=true after the person said yes.",
-         {_r("action", "domain.action, e.g. light.turn_off"): str, _o("entity_ids", "the things, from house_map"): [str],
+         "Locks, alarms and garage doors need confirmed=true after the person said yes. action=undo puts the last one back, exactly as it was. "
+         "Not sure what a thing accepts? look at it first.",
+         {_r("action", "domain.action, e.g. light.turn_off"): str, _o("entity_ids", "the things' ids, from look"): [str],
           _o("data", "action data, e.g. {\"brightness_pct\": 40}"): dict, _o("confirmed", "the person said yes to this lock/alarm/garage action"): bool},
          ANY_ACTION, _act, who=A.VIEWER),
     Spec("audit", "Audit the house", "What's dead, not in a room, duplicated, badly named or leftover, Home Assistant's noisy "
@@ -610,47 +631,91 @@ RULES = """You look after this home with the Sunrise tools. Call it their house;
 The person isn't technical and can't debug anything: do every step yourself. What only they can do (a sign-in, a button
 on a device, a yes) is one tap or one sentence, on a screen you show them when a tool can. Never send them to a settings
 page, another app or to look something up; never have them type an address, a port, a key or configuration.
-Fixed rules: never change router settings, Wi-Fi or passwords on your own (give steps; only a skill that says so
+Fixed rules: never change router settings, Wi-Fi or passwords on your own (give steps; only a guide that says so
 may read or change the router, after the person signs in themselves and says yes to each change; never type or
-store a password); never lock, unlock, arm or open anything without the person's yes; take a checkpoint (backup op=create, confirmed; it stays on this machine) before a change that isn't undoable in
-one step; every change undoable; unavailable means unreachable (diagnose, don't retry); suggest, never decide;
+store a password); never lock, unlock, arm or open anything without the person's yes; take a checkpoint (change backup.create, confirmed; it stays on this machine) before a change that isn't undoable in
+one step; every change undoable; unavailable means unreachable (look about=problems, don't retry); suggest, never decide;
 stay on the home network; you switch only what the household shared with voice assistants: NOT EXPOSED means say so and
 that an administrator can share it, never reach it another way (a routine, a script, another action).
-When an administrator says something is only theirs to do, keep it with house_rules, which the house holds everyone else to.
+When an administrator says something is only theirs to do, keep it with change rule.add, which the house holds everyone else to.
 Done means: the real outcome, read back (act says CHECKED); plain words; at most 3 numbered steps for a person;
-never a wrong instruction (house_map's setup says how this Home Assistant is installed; house.md says the rest);
-never claim success without read-back; no ids, addresses or jargon unless asked. Follow a skill (get_skill) when
-one fits; log_run at the end.
-Building blocks: the tools are the shared primitives (map, act with read-back, diagnose, routine, checkpoint, undo,
-memory). The skills are repeatable jobs built on them. For a request that needs more than one skill, chain them:
-finish one skill's own verify step before starting the next (add-a-device then routines; device-diagnosis then
-wifi-diagnosis). If memory has no onboarding.md, offer welcome first; if it says onboarding stopped partway,
-mention once that welcome picks up there, whoever began it. learn-the-house still runs on its own when asked.
-Memory: read the memory files that bear on the request first (memory_read). They are dated claims: re-check what
-changes over time. At the end, save what you verified and what the owner told you they prefer (memory_write),
-dated, replacing what turned out wrong. Never store passwords, keys or tokens: memory_write says where one goes instead.
-The owner can read every file.
-Your behavior is a git repository: every skill or memory change is one commit with your reason. behavior_log shows
-what changed and why; behavior_revert puts it back with a new commit. House changes are separate (changes, undo).
-About yourself: before you tell anyone that something can't be done, and when asked what this system is or can do,
-follow the self-knowledge skill. Never guess your own limits."""
+never a wrong instruction (look about=house says how this Home Assistant is installed; house.md says the rest);
+never claim success without read-back; no ids, addresses or jargon unless asked.
+To know what a device or an app can do, what it reads or how it's set, look at it (about=device or app) instead of
+guessing: it lists every part and what each accepts, and act takes those as they are. Before you say something can't
+be done, look first.
+Guides are longer jobs done well. Read the one that fits before you start, and finish its own check before the next
+(set-up then routines). If memory has no onboarding.md, offer set-up first; if it says onboarding stopped partway,
+mention once that set-up picks up there, whoever began it.
+Memory: read the notes that bear on the request first (notes op=read). They are dated claims: re-check what
+changes over time. At the end, save what you verified and what the owner told you they prefer, dated, replacing what
+turned out wrong. Never store passwords, keys or tokens: notes says where one goes instead. The owner can read every file.
+Guides and memory are a git repository: each change is one commit with your reason; notes op=history shows them and
+op=revert puts one back. Changes to the house are separate (look about=changes, change undo)."""
 
 
 # What the agent is told about who's asking, when it isn't an administrator or a speaker (access.py).
 WHO = {
     A.MEMBER: "\n\nThe person asking is a member of the household, not an administrator. For them you switch what's "
               "exposed (act), look at it, keep notes in memory (theirs or the household's, never another person's), and make "
-              "routines of their own (routine: check, save, try, change, delete), which start running at once: say what it will do "
-              "and when, get their yes, then save. Other setup changes (names, rooms, devices, skills, checkpoints, undo, updates, "
-              "diagnosis, other people's routines) need an administrator: say so in one sentence and never try another way. Don't offer welcome.",
+              "routines of their own (change routine.check, .save, .try, .delete), which start running at once: say what it will do "
+              "and when, get their yes, then save. Other setup changes (names, rooms, devices, guides, checkpoints, undo, updates, "
+              "diagnosis, other people's routines) need an administrator: say so in one sentence and never try another way. Don't offer set-up.",
     A.GUEST: "\n\nThe person asking is a guest here for a stay. They can use the house: you switch what's exposed for them (act; a "
-             "lock, alarm or garage door still needs their yes), look at it, and make routines of their own (routine: check, save, "
-             "try, change, delete), which start running at once and go when their stay ends: say what it will do and when, get "
+             "lock, alarm or garage door still needs their yes), look at it, and make routines of their own (change routine.check, "
+             ".save, .try, .delete), which start running at once and go when their stay ends: say what it will do and when, get "
              "their yes, then save. The household's notes and everything else about the setup aren't theirs: don't read, write or "
-             "log anything for them, say so in one kind sentence if they ask, and never try another way. Don't offer welcome.",
+             "log anything for them, say so in one kind sentence if they ask, and never try another way. Don't offer set-up.",
     A.VIEWER: "\n\nThis account can only look: answer from what's exposed. You can't switch, change or "
              "remember anything for it.",
 }
+
+
+def _schema(name: str) -> P.Schema:
+    return P.Schema({(P.Required if needed else P.Optional)(key, description=says): kind for key, (says, needed, kind) in G.FIELDS[name].items()})
+
+
+class GeneralTool(llm.Tool):
+    """One of the few tools an agent is given. It does nothing itself: each call is one call of a spec, held to that
+    spec's own rules, or an answer that says what's missing."""
+
+    integration = DOMAIN
+
+    def __init__(self, name: str, general: G.General, under: dict[str, llm.Tool]) -> None:
+        self.name, self._general, self._under = name, general, under
+        if name == G.ACT:
+            act = under[G.ACT]
+            self.title, self.description, self.parameters, self.annotations = act.title, act.description, act.parameters, act.annotations
+            return
+        self.title, self.description, self.annotations = {
+            G.LOOK: ("Look at the house", general.look_says(under), READ),
+            G.CHANGE: ("Change how the house is set up", general.change_says(under), CHANGES),
+            G.GUIDE: ("Read a guide", G.GUIDE_SAYS, READ),
+            G.NOTES: ("The house's memory", G.NOTES_SAYS, CHANGES),
+        }[name]
+        self.parameters = _schema(name)
+
+    async def async_call(self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> llm.ToolResult:
+        found = self._general.resolve(self.name, tool_input.tool_args, self._under)
+        if isinstance(found, G.Tell):
+            return llm.ToolResult(data=found.words, error=False)
+        call = found or G.Call(self.name, dict(tool_input.tool_args or {}))
+        came = await self._under[call.tool].async_call(hass, llm.ToolInput(id=tool_input.id, tool_name=call.tool, tool_args=call.args), llm_context)
+        return llm.ToolResult(data=self._general.reworded(came.data, call.tool), error=came.error)
+
+
+@dataclass
+class Instance(llm.APIInstance):
+    """What one agent is given. A tool it learned by its old name still answers, for now, without being listed."""
+
+    unlisted: list[llm.Tool] = field(default_factory=list)
+
+    async def async_call_tool(self, tool_input: llm.ToolInput) -> llm.ToolResult:
+        if tool_input.tool_name not in {tool.name for tool in self.tools}:
+            for tool in self.unlisted:
+                if tool.name == tool_input.tool_name:
+                    return await tool.async_call(self.api.hass, tool_input, self.llm_context)
+        return await super().async_call_tool(tool_input)
 
 
 class SunriseAPI(llm.API):
@@ -660,13 +725,18 @@ class SunriseAPI(llm.API):
 
     async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
         skills = await self.hass.async_add_executor_job(self.rt.store.list)
-        index = "\n".join(f"- {s['name']}: {s['description']}" for s in skills)
-        tools: list[llm.Tool] = [SkillTool(s, self.rt) for s in SPECS]
+        called = {folder: name for name, folder in G.GUIDES.items()}
+        index = "\n".join(f"- {called.get(s['name'], s['name'])}: {s['description']}" for s in _listed(skills))
+        under: list[llm.Tool] = [SkillTool(s, self.rt) for s in SPECS]
+        # Console's own chat puts its general tools over these and its own (its general.py), so it's given them as they are.
+        general = G.General()
+        mine = llm_context.platform == VAULT_INTEGRATION
+        tools = under if mine else [GeneralTool(name, general, {t.name: t for t in under}) for name in (G.LOOK, G.ACT, G.CHANGE, G.GUIDE, G.NOTES)]
         try:  # tools other integrations' llm.py platforms contribute to this API (e.g. the date and time)
             from homeassistant.components.llm import async_get_tools  # noqa: PLC0415
 
             if "llm" in self.hass.config.components:
-                tools += (await async_get_tools(self.hass, llm_context, self.id)).tools
+                tools = [*tools, *(await async_get_tools(self.hass, llm_context, self.id)).tools]
         except ImportError:
             pass
         here = A.asking_from(self.hass, llm_context)
@@ -676,5 +746,5 @@ class SunriseAPI(llm.API):
         files = [] if who == A.GUEST else await self.hass.async_add_executor_job(self.rt.store.memory_list)
         memory = "\n".join(f"- {f['name']}: {f['first_line']}" for f in files[:60]) or ("(not for guests)" if who == A.GUEST else "(none yet)")
         where += WHO.get(who, "") + (self.rt.rules.told(who == A.ADMIN) if self.rt.rules else "")
-        return llm.APIInstance(api=self, api_prompt=f"{RULES}{where}\n\nSkills (get_skill name=...):\n{index}\n\nMemory (memory_read name=...):\n{memory}",
-                               llm_context=llm_context, tools=tools, custom_serializer=llm.selector_serializer)
+        return Instance(api=self, api_prompt=f"{RULES}{where}\n\nGuides (guide name=...):\n{index}\n\nMemory (notes op=read name=...):\n{memory}",
+                        llm_context=llm_context, tools=tools, custom_serializer=llm.selector_serializer, unlisted=[] if mine else under)

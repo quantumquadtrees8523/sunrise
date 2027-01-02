@@ -6,6 +6,12 @@ anyio==4.14.2
 gazetteer-matcher==1.1.0  # conversation's (llm tool calls import it)
 hassil==3.12.1  # conversation's (llm tool calls import it)
 home-assistant-intents==2026.10.6  # conversation's (llm tool calls import it)
+# Home Assistant's demo house (tests/test_general.py) has a camera and a voice in it, which import these.
+PyTurboJPEG==1.8.3
+ha-ffmpeg==3.2.2
+mutagen==1.48.1
+pymicro-vad==1.0.1
+pyspeex-noise==1.0.2
 # The version Home Assistant 2026.11.3 ships. Newer ones dropped something its test helpers patch, which
 # breaks every test (seen 2026-12-23). Raise it together with pytest-homeassistant-custom-component.
 habluetooth==7.1.2

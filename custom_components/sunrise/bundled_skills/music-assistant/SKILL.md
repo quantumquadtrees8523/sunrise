@@ -1,6 +1,6 @@
 ---
 name: music-assistant
-description: Plays, pauses and moves music on the house's speakers through Music Assistant, which is already in the house and already linked to it - gets the one thing only a person can do out of the way (signing in to their Spotify, on a screen in the chat), then picks the right player for each room, finds the playlist or song, plays it with read-back, moves it between rooms without restarting it, and handles the usual breakages itself. Nobody types an address, a port or a token. Saves what it found to memory so the next request is one step. Use when someone says "play my workout playlist in the kitchen", "connect my Spotify", "move the music to the living room", "pause the music" or "why won't the music play?".
+description: Get music playing: connect their music service, choose the right speaker, move it between rooms, and mend it when it won't play.
 ---
 
 # Music Assistant
@@ -27,13 +27,13 @@ asking them anything.
   is broken, that isn't theirs to mend (phase 4).
 - **Don't describe Music Assistant's or Spotify's own screens from memory.** Their buttons, menus
   and what they ask for change. Say what the step is for; let the screen say the rest (phase 1).
-- One change, then read back. No `backup` is needed to play or pause; take one before changing
+- One change, then read back. No `change` backup.create is needed to play or pause; take one before changing
   an integration's setup or the registry.
 - Never remove a music service, a player or an integration to "start clean".
 
 ## Memory
 
-Start: `memory_read` `owner.md` (quiet hours, volume they like, rooms they mean by "downstairs")
+Start: `notes` op=read `owner.md` (quiet hours, volume they like, rooms they mean by "downstairs")
 and `playbooks/music.md`. End: update `playbooks/music.md` (phase 6).
 
 `playbooks/music.md` holds, dated: each room's players and which kind each is; which music services
@@ -86,7 +86,7 @@ op=play (what, room), op=move, op=control. Use it first; `CHECKED` is the read-b
 
 A speaker often shows up twice, under the same room and name: Music Assistant's player, and the
 one from the speaker's own maker. Tell them apart by which integration each belongs to
-(`diagnose_device` names it), not by how they look; save it once. A streaming service's own player
+(`look` about=problems names it), not by how they look; save it once. A streaming service's own player
 only controls a device that is already playing: don't start there.
 
 When a route works, save it and the id. "Can't find the item" is a route problem, not a speaker
@@ -109,14 +109,14 @@ fault: go to phase 4 before you ask anything.
 | What you see | Cause | What you do |
 |---|---|---|
 | "Could not resolve ... to playable media item" | no music service is connected, or the name differs | phase 1; meanwhile route 3 |
-| Music Assistant's players all `unavailable`; a reload fails saying it needs signing in | the house lost its link to Music Assistant | `fix_device` op=reload_entry once. Still broken: the link is the box's to keep, never the person's. With Console, see what its own tools offer to reconnect music (`about` says); with nothing, say music is off until whoever looks after the box reconnects it. Never ask for a token, an address or a port |
-| Players `unavailable` but the speakers answer, no sign-in error | the connection stopped | `fix_device` op=reload_entry, then read back |
+| Music Assistant's players all `unavailable`; a reload fails saying it needs signing in | the house lost its link to Music Assistant | `change` device.reconnect once. Still broken: the link is the box's to keep, never the person's. With Console, see what its own tools offer to reconnect music (`about` says); with nothing, say music is off until whoever looks after the box reconnects it. Never ask for a token, an address or a port |
+| Players `unavailable` but the speakers answer, no sign-in error | the connection stopped | `change` device.reconnect, then read back |
 | A speaker `unavailable` on both of its players | the speaker is off or off the network | `device-diagnosis` |
 | `idle` after a play, no error | the service refused (account, region, a device limit) or the id is stale | try the next route; drop a stale id from memory |
 | A service that was connected stops finding their music | its sign-in ran out | phase 1 again: one sign-in |
 
 New players can appear after a reconnect (a TV, a computer). Tell the person by name and offer to
-put them in rooms; one they will never use can be hidden (`registry_edit` op=hide, undoable).
+put them in rooms; one they will never use can be hidden (`change` thing.hide, undoable).
 Never remove one.
 
 ## Phase 5: tell the person
@@ -131,12 +131,12 @@ route, one sentence on what would make it simpler next time, and that it's their
 - `owner.md`: the volume and rooms they like, a new quiet-hours preference.
 - `log.md`: date, the request, the route, the read-back.
 
-Then `log_run`. Every change is undoable: a play is undone by pause; a registry change through `undo`.
+Then `change` run.record. Every change is undoable: a play is undone by pause; a name or a room through `change` undo.
 
 ## Hands off to / called from
 
 A speaker that can't be reached: `device-diagnosis`. Music on a schedule ("lofi at 7 every
-weekday"): `routines`. "What's a music service?": `explain`. Called from `welcome` and
+weekday"): `routines`. Called from `welcome` and
 `improve-home` for the one sign-in; runs on its own when asked.
 
 ## Words for the person

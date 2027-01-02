@@ -1,6 +1,6 @@
 ---
 name: match-my-style
-description: Learns how a person writes to the agent (length, tone, punctuation, how they ask and confirm) and keeps a reply-style note in memory so every later reply matches it - short when they are short, casual when they are casual, details only when they ask. Measures their real messages, compares with how the agent has been answering, writes the note with a one-line rule every agent sees on every turn, and reads it back. Runs once a week on its own and whenever someone says "match my style", "talk like me", "you're too wordy", "shorter answers" or "learn how I talk".
+description: Part of teach, and a weekly background job: learns how long and how plain this person likes replies, and notes it.
 ---
 
 # Match my style
@@ -30,9 +30,9 @@ copy typos, slang that would sound fake, or anything rude.
 
 ## Memory
 
-Start: `memory_read` the person's current `reply-style*.md` (if any), `owner.md` (what they already said
+Start: `notes` op=read the person's current `reply-style*.md` (if any), `owner.md` (what they already said
 about reports and detail) and `log.md` (when this last ran).
-End: `memory_write` the style note, then a dated line in `log.md`.
+End: `notes` op=write the style note, then a dated line in `log.md`.
 
 ## Phase 1: gather their messages
 
@@ -87,7 +87,7 @@ the way it should have been said.
 
 ## Phase 4: write the note
 
-`memory_write` `reply-style.md` (or `reply-style-<firstname>.md`). Shape:
+`notes` op=write `reply-style.md` (or `reply-style-<firstname>.md`). Shape:
 
 ```
 # Reply style: <the rule, at most 115 characters, e.g. "1-2 short casual sentences; details only when asked">
@@ -107,9 +107,9 @@ moved by 30% or more, or a new pattern on 3 or more occasions). Otherwise refres
 
 ## Phase 5: check, then tell them
 
-1. `memory_list`: the note's first line shows the rule in full (not cut off). `memory_read`: the body is there.
+1. `notes` op=read: the note's first line shows the rule in full (not cut off). `notes` op=read: the body is there.
 2. `log.md`: a dated line saying the source, the message count, and what changed (or "no change").
-3. `log_run` with the rubric checks.
+3. `change` run.record with the rubric checks.
 4. Tell them in their own style. Example for a terse, casual person: "Got it, I'll keep replies short
    and casual from now on. Say 'more detail' anytime." Add one line on what was measured only if they ask.
 

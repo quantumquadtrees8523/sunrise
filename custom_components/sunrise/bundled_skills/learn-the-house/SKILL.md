@@ -1,6 +1,6 @@
 ---
 name: learn-the-house
-description: First run in a house, and again whenever asked - reads everything the house already knows, asks the person at most five short questions that a yes or a tap can answer, and fills memory with the rooms and devices, what is off on purpose, what is flaky, how the owner wants things done and reported, and a safe test device. Ends with a one-screen summary of what it now knows, and that it is theirs to read and to have forgotten. Runs as the first stage of welcome; on its own, use after a move or big change, or when someone says "get to know my house" or "what do you know about my home?".
+description: Part of set-up: read what the house knows, ask at most five short questions, and write it to memory. Also after a move or a big change.
 ---
 
 # Learn the house
@@ -25,12 +25,12 @@ default they can accept with a yes or a tap. Nothing here sends them to find, lo
 
 ## Phase 1: read the house
 
-1. `memory_list`: empty means a first run; otherwise read what is there and re-check it.
-2. `house_map`: its `setup` (how Home Assistant is installed, its version, how the house is
+1. `notes` op=read: empty means a first run; otherwise read what is there and re-check it.
+2. `look` about=house: its `setup` (how Home Assistant is installed, its version, how the house is
    reached), then rooms, the devices in each, what each can do, how each connects.
-3. `audit`: what is unreachable, has no room, is duplicated or unclear; noisy integrations.
-4. `network_check`: the router by maker and model if Home Assistant knows it; hubs and coordinators.
-5. `routine` op=list: what already runs by itself.
+3. `look` about=audit: what is unreachable, has no room, is duplicated or unclear; noisy integrations.
+4. `look` about=network: the router by maker and model if Home Assistant knows it; hubs and coordinators.
+5. `look` about=routines: what already runs by itself.
 
 Exit: a draft of `house.md` with nothing from the owner yet.
 
@@ -55,7 +55,7 @@ the chat offers buttons, the default is the first. Stop asking the moment they w
 - `owner.md`: how they want reports, quiet hours, never-touch list, who lives here (if offered).
 - `log.md`: the date, "learned the house", counts, open questions.
 
-Then `log_run`.
+Then `change` run.record.
 
 ## Phase 4: show what you know
 
