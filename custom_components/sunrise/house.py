@@ -352,6 +352,8 @@ async def act(hass: HomeAssistant, action: str, entity_ids: list[str], data: dic
                    "now": now.state if now else None}
             if now and eid.startswith("light.") and now.attributes.get("brightness") is not None:
                 row["brightness_pct"] = round(now.attributes["brightness"] * 100 / 255)
+            if ok and eid.startswith("media_player.") and now == before[eid]:  # an idle TV counts as on: that it still is says nothing
+                row["same"] = "it read exactly like this before too, so this doesn't show that anything happened"
             if now and now.state in DOWN:
                 row["result"] = "UNREACHABLE"
             if not ok and error:

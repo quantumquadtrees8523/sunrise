@@ -409,7 +409,7 @@ SPECS: list[Spec] = [
          "with voice assistants. `actions` says what each action in a thing's `can` takes (? = can be left out); use them with act. "
          "name is what people call the device (\"the TV\", \"bedroom lamp\"); app is an integration (\"Spotify\"). With nothing: every app connected here.",
          {_o("name", "the device, as the person says it, or an entity id"): str, _o("room", "its room, when two share a name"): str,
-          _o("app", "an app or integration, by name"): str, _o("everything", "also what can't be reached, part by part"): bool}, READ, _describe, who=A.VIEWER),
+          _o("app", "an app or integration, by name"): str, _o("device", "with app: only this device of it"): str, _o("everything", "also what can't be reached, part by part"): bool}, READ, _describe, who=A.VIEWER),
     Spec("act", "Do something and check it", "Perform one Home Assistant action (e.g. light.turn_on, media_player.select_source, select.select_option) on things, then read each back: "
          "CHECKED (it shows the change), NOT CONFIRMED (it didn't show in ~6 s), UNREACHABLE (unavailable: not tried, don't retry) or "
          "ADMIN ONLY (a house rule: pass on what `why` says, and stop). "

@@ -11,7 +11,6 @@ import pytest
 from homeassistant.components.mcp_server.server import _format_tool
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import area_registry as ar
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import llm
 from homeassistant.setup import async_setup_component
@@ -194,7 +193,7 @@ async def test_every_kind_of_thing_says_what_it_accepts(demo: HomeAssistant) -> 
         thing = next(t for t in things if t["id"] == eid)
         return thing, {a: got["actions"][a] | thing.get("its_own", {}).get(a, {}) for a in thing.get("can", [])}
 
-    climate, can = await one("climate.hvac")
+    _, can = await one("climate.hvac")
     assert can["climate.set_hvac_mode"]["hvac_mode?"] == hass.states.get("climate.hvac").attributes["hvac_modes"]
     assert can["climate.set_fan_mode"]["fan_mode"] == hass.states.get("climate.hvac").attributes["fan_modes"]
     assert " to " in str(can["climate.set_temperature"]["temperature?"])
@@ -348,3 +347,15 @@ async def test_a_part_of_a_guide_is_read_by_name_and_listed_only_when_the_person
     assert "add-a-device" not in {s["name"] for s in (await call(hass, "guide")).data["skills"]}
     await call(hass, "change", {"do": "guide.save", "target": "add-a-device", "details": {"text": part + "\nOurs.\n", "reason": "ours"}})
     assert "add-a-device" in {s["name"] for s in (await call(hass, "guide")).data["skills"]}
+
+
+async def test_a_player_that_reads_as_it_did_before_is_said_to(hass: HomeAssistant) -> None:
+    """An idle TV counts as on, so "turn on the TV" was CHECKED with nothing to show for it (a real chat, December 2026)."""
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    await setup_integration(hass)
+    hass.states.async_set("media_player.den_tv", "idle", {"friendly_name": "Den TV"})
+    await share(hass, "media_player.den_tv")
+    async_mock_service(hass, "media_player", "turn_on")
+    row = (await call(hass, "act", {"action": "media_player.turn_on", "entity_ids": ["media_player.den_tv"]})).data["results"][0]
+    assert row["result"] == "CHECKED" and "doesn't show" in row["same"]

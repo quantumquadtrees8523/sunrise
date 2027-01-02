@@ -288,6 +288,16 @@ class General:
 
         return walk(data)
 
+    def named(self, general: str, args: Any, have: Collection[str]) -> Op | None:
+        """Which op of `look` or `change` a call asked for."""
+        args = args if isinstance(args, Mapping) else {}
+        return self._find(general, _word(args.get("about" if general == LOOK else "do")), have)
+
+    @staticmethod
+    def renamed(text: str) -> str:
+        """Any text with the tools underneath called by their general names."""
+        return _SAID.sub(lambda m: _SAID_AS[m[1]], text)
+
     def _find(self, general: str, asked: str, have: Collection[str]) -> Op | None:
         """The op somebody asked for; a small slip (routine for routines, routine_save for routine.save) is forgiven."""
         have_ops = {op.name: op for op in self.ops(general, have)}
